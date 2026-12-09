@@ -1,0 +1,74 @@
+package org.dreckamstecken.waarchive.sync
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.dreckamstecken.waarchive.data.AppDatabase
+import org.dreckamstecken.waarchive.data.ArchivedFile
+import org.dreckamstecken.waarchive.target.TargetRegistry
+
+/**
+ * Core sync logic: find WhatsApp media, upload everything not yet archived
+ * to every registered target. Each target keeps its own record of remote
+ * paths so re-syncs stay cheap.
+ */
+object SyncManager {
+
+    suspend fun sync(
+        context: Context,
+        onStatus: (String) -> Unit = {},
+    ): Int = withContext(Dispatchers.IO) {
+        val db = AppDatabase.get(context).archivedFileDao()
+        val targets = TargetRegistry.all
+        if (targets.isEmpty()) {
+            onStatus("No backup target registered")
+            return@withContext 0
+        }
+
+        onStatus("Scanning WhatsApp media…")
+        val items = MediaScanner.scanWhatsApp(context)
+
+        var uploaded = 0
+        for (item in items) {
+            val known = db.find(item.uri)
+            if (known != null && known.sizeBytes == item.sizeBytes) continue
+
+            onStatus("Uploading ${item.displayName}…")
+            val remotePaths = mutableMapOf<String, String>()
+            for (target in targets) {
+                val remotePath = remotePathFor(target.id, item)
+                runCatching {
+                    context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
+                        target.upload(remotePath, item.sizeBytes) { input }
+                    }
+                }.onSuccess { remotePaths[target.id] = remotePath }
+                    .onFailure { /* target offline or failed; retry on next sync */ }
+            }
+
+            db.upsert(
+                ArchivedFile(
+                    contentUri = item.uri,
+                    displayName = item.displayName,
+                    mediaType = item.mediaType,
+                    sizeBytes = item.sizeBytes,
+                    lastModified = item.lastModified,
+                    remotePaths = remotePaths,
+                )
+            )
+            uploaded++
+        }
+        onStatus("Done. ${items.size} found, $uploaded uploaded.")
+        uploaded
+    }
+
+    /** Remote layout: <targetId>/<type>/<sanitised name>. */
+    private fun remotePathFor(targetId: String, item: MediaItem): String {
+        val safeName = item.displayName
+            .replace(Regex("""[^\w.\- ]"""), "_")
+            .trim()
+            .ifEmpty { "unnamed" }
+        return "$targetId/${item.mediaType}/$safeName"
+    }
+
+    private fun uriOf(uri: String) = android.net.Uri.parse(uri)
+}

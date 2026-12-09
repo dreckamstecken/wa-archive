@@ -1,0 +1,42 @@
+package org.dreckamstecken.waarchive.target.webdav
+
+import org.dreckamstecken.waarchive.target.BackupTarget
+import java.io.InputStream
+import java.io.OutputStream
+
+/** Connection settings for one WebDAV/Nextcloud endpoint. */
+data class WebDavTargetConfig(
+    val id: String,
+    val name: String,
+    /** Full base URL incl. path, e.g. https://cloud.example.com/remote.php/dav/files/user/WA-Archive */
+    val baseUrl: String,
+    val username: String,
+    val password: String,
+)
+
+/** Nextcloud / generic WebDAV backup target. */
+class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
+
+    override val id: String get() = config.id
+    override val name: String get() = config.name
+
+    private fun client() = WebDavClient(config.baseUrl, config.username, config.password)
+
+    override suspend fun exists(): Boolean = runCatching { client().exists("") }.getOrDefault(false)
+
+    override suspend fun upload(remotePath: String, bytes: Long, open: () -> InputStream) {
+        client().put(remotePath, bytes, open)
+    }
+
+    override suspend fun download(remotePath: String, out: OutputStream) {
+        client().get(remotePath, out)
+    }
+
+    override suspend fun listRemote(remotePath: String): List<String> =
+        client().list(remotePath.ifEmpty { "" })
+
+    override suspend fun freeSpaceBytes(): Long {
+        // Nextcloud exposes quota via PROPFIND; generic WebDAV usually does not.
+        return -1L
+    }
+}

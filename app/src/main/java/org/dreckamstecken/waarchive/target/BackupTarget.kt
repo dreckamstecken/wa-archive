@@ -1,0 +1,31 @@
+package org.dreckamstecken.waarchive.target
+
+/**
+ * Extension point for backup destinations.
+ *
+ * Implementations must be safe to call from a coroutine on [kotlinx.coroutines.Dispatchers.IO].
+ * Several targets can be registered at once; each one gets its own upload queue.
+ */
+interface BackupTarget {
+
+    /** Stable unique id, also used as settings key. */
+    val id: String
+
+    /** Human readable name shown in the UI, e.g. "Nextcloud (home)". */
+    val name: String
+
+    /** True when the target is reachable/configured and can be queued. */
+    suspend fun exists(): Boolean
+
+    /** Upload [bytes] to remote path [remotePath]. Creates parent folders if needed. */
+    suspend fun upload(remotePath: String, bytes: Long, open: () -> java.io.InputStream)
+
+    /** Download remote file to [out]. Throws if the file does not exist. */
+    suspend fun download(remotePath: String, out: java.io.OutputStream)
+
+    /** List remote entries under [remotePath]; names are relative to [remotePath]. */
+    suspend fun listRemote(remotePath: String): List<String>
+
+    /** Available space in bytes, or -1 when unknown. */
+    suspend fun freeSpaceBytes(): Long
+}
