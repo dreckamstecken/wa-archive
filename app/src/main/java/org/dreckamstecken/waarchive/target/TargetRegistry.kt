@@ -1,11 +1,13 @@
 package org.dreckamstecken.waarchive.target
 
+import android.content.Context
+import org.dreckamstecken.waarchive.settings.SecureStore
 import org.dreckamstecken.waarchive.target.webdav.WebDavTarget
 import org.dreckamstecken.waarchive.target.webdav.WebDavTargetConfig
 
 /**
- * Holds the active backup targets. Prototype: targets are registered here;
- * a future settings screen will persist and edit them.
+ * Holds the active backup targets. Configs (including passwords) live in
+ * [SecureStore]; [load] rebuilds the live targets from there.
  */
 object TargetRegistry {
 
@@ -21,20 +23,24 @@ object TargetRegistry {
         targets.remove(id)
     }
 
-    /** Default prototype target: Nextcloud at /remote.php/dav/files/<user>/WA-Archive. */
-    fun registerDefaults() {
-        if (targets.isEmpty()) {
-            register(
-                WebDavTarget(
-                    config = WebDavTargetConfig(
-                        id = "nextcloud-default",
-                        name = "Nextcloud",
-                        baseUrl = "https://nextcloud.example.com/remote.php/dav/files/nextcloud/WA-Archive",
-                        username = "nextcloud",
-                        password = "change-me",
+    /** Rebuilds the live targets from the encrypted store. */
+    fun load(context: Context) {
+        targets.clear()
+        SecureStore.targets(context).forEach { entry ->
+            when (entry.type) {
+                "webdav" -> register(
+                    WebDavTarget(
+                        WebDavTargetConfig(
+                            id = entry.id,
+                            name = entry.name,
+                            baseUrl = entry.url,
+                            username = entry.username,
+                            password = entry.password,
+                        )
                     )
                 )
-            )
+                // SMB, SFTP, USB, S3 types will be added here later.
+            }
         }
     }
 }

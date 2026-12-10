@@ -18,6 +18,7 @@ object SyncManager {
         context: Context,
         onStatus: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
+        TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
         val targets = TargetRegistry.all
         if (targets.isEmpty()) {

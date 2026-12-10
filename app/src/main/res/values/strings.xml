@@ -7,4 +7,15 @@
     <string name="status_syncing">Syncing to targets…</string>
     <string name="permission_rationale">Media access is needed to find WhatsApp files.</string>
     <string name="grant_permission">Grant permission</string>
+    <string name="settings">Settings</string>
+    <string name="targets_title">Backup targets</string>
+    <string name="add_target">Add target</string>
+    <string name="target_name_hint">Name (e.g. Nextcloud)</string>
+    <string name="url_hint">WebDAV URL (…/remote.php/dav/files/user/WA-Archive)</string>
+    <string name="username_hint">Username</string>
+    <string name="password_hint">Password</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="no_targets">No backup targets yet. Add one to get started.</string>
 </resources>

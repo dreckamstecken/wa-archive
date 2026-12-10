@@ -1,0 +1,87 @@
+package org.dreckamstecken.waarchive.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.json.JSONObject
+
+/** Persisted configuration of one backup target, as stored in [SecureStore]. */
+data class TargetEntry(
+    val id: String,
+    /** Target type discriminator, e.g. "webdav". More types will follow (SMB, SFTP, USB, S3). */
+    val type: String,
+    val name: String,
+    val url: String,
+    val username: String,
+    val password: String,
+)
+
+/**
+ * Stores target configs (including passwords) in encrypted shared preferences.
+ * Falls back to plain preferences if the Keystore-backed store is unavailable,
+ * so the app stays usable on exotic devices.
+ */
+object SecureStore {
+
+    private const val PREFS_FILE = "wa_archive_targets"
+
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
+    private fun get(context: Context): SharedPreferences {
+        prefs?.let { return it }
+        synchronized(this) {
+            prefs?.let { return it }
+            val created = runCatching {
+                val masterKey = MasterKey.Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                EncryptedSharedPreferences.create(
+                    context,
+                    PREFS_FILE,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            }.recoverCatching { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
+                .getOrThrow()
+            prefs = created
+            return created
+        }
+    }
+
+    fun targets(context: Context): List<TargetEntry> = get(context).all
+        .mapNotNull { (_, json) ->
+            runCatching { TargetEntry.fromJson(json) }.getOrNull()
+        }
+        .sortedBy { it.name }
+
+    fun save(context: Context, entry: TargetEntry) {
+        get(context).edit().putString(entry.id, entry.toJson()).apply()
+    }
+
+    fun delete(context: Context, id: String) {
+        get(context).edit().remove(id).apply()
+    }
+
+    private fun TargetEntry.toJson(): String = JSONObject().apply {
+        put("id", id)
+        put("type", type)
+        put("name", name)
+        put("url", url)
+        put("username", username)
+        put("password", password)
+    }.toString()
+
+    private fun TargetEntry.fromJson(json: String): TargetEntry = JSONObject(json).let { o ->
+        TargetEntry(
+            id = o.getString("id"),
+            type = o.optString("type", "webdav"),
+            name = o.getString("name"),
+            url = o.getString("url"),
+            username = o.getString("username"),
+            password = o.getString("password"),
+        )
+    }
+}

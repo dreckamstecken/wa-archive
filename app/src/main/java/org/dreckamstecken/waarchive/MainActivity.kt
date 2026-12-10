@@ -1,6 +1,7 @@
 package org.dreckamstecken.waarchive
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.launch
+import org.dreckamstecken.waarchive.settings.SettingsActivity
 import org.dreckamstecken.waarchive.sync.SyncManager
 import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
@@ -34,12 +36,18 @@ class MainActivity : ComponentActivity() {
 
         statusView = findViewById(R.id.status)
         syncButton = findViewById(R.id.sync_button)
+        val settingsButton = findViewById<Button>(R.id.settings_button)
 
-        TargetRegistry.registerDefaults()
+        TargetRegistry.load(this)
         scheduleBackgroundSync()
+
+        if (TargetRegistry.all.isEmpty()) statusView.setText(R.string.no_targets)
 
         syncButton.setOnClickListener {
             if (hasMediaPermission()) sync() else permissionLauncher.launch(requiredPermissions())
+        }
+        settingsButton.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
     }
 
