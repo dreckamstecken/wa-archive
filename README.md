@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" width="120" alt="WA Archive logo"/>
+</p>
+
 # WA Archive
 
 Archive your WhatsApp chats and media — an open-source backup companion for Android.

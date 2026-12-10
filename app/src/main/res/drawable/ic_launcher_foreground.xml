@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White chat bubble with tail; inside: teal save arrow + tray (archive motif) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,28 H68 A10,10 0 0 1 78,38 V62 A10,10 0 0 1 68,72 H52 L40,82 V72 H40 A10,10 0 0 1 30,62 V38 A10,10 0 0 1 40,28 Z" />
+    <!-- down arrow (save/backup) -->
+    <path
+        android:fillColor="#075E54"
+        android:pathData="M51,36 h6 v16 h7 L54,63 44,52 h7 z" />
+    <!-- tray (archive) -->
+    <path
+        android:fillColor="#075E54"
+        android:pathData="M42,66 h24 v5 h-24 z" />
+</vector>
