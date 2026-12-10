@@ -52,8 +52,9 @@ object SecureStore {
     }
 
     fun targets(context: Context): List<TargetEntry> = get(context).all
-        .mapNotNull { (_, json) ->
-            runCatching { TargetEntry.fromJson(json) }.getOrNull()
+        .mapNotNull { (_, value) ->
+            val raw = value as? String ?: return@mapNotNull null
+            runCatching { TargetEntry.fromJson(raw) }.getOrNull()
         }
         .sortedBy { it.name }
 
