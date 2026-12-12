@@ -37,8 +37,8 @@ object SecureStore {
                 // security-crypto 1.0.0 API: MasterKeys.getOrCreate (MasterKey.Builder came in 1.1.0)
                 val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
                 EncryptedSharedPreferences.create(
-                    context,
                     PREFS_FILE,
+                    context,
                     masterKey,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
