@@ -53,7 +53,7 @@ object SecureStore {
     fun targets(context: Context): List<TargetEntry> = get(context).all
         .mapNotNull { (_, value) ->
             val raw = value as? String ?: return@mapNotNull null
-            runCatching { TargetEntry.fromJson(raw) }.getOrNull()
+            runCatching { raw.fromJson() }.getOrNull()
         }
         .sortedBy { it.name }
 
@@ -74,7 +74,7 @@ object SecureStore {
         put("password", password)
     }.toString()
 
-    private fun TargetEntry.fromJson(json: String): TargetEntry = JSONObject(json).let { o ->
+    private fun String.fromJson(): TargetEntry = JSONObject(this).let { o ->
         TargetEntry(
             id = o.getString("id"),
             type = o.optString("type", "webdav"),
