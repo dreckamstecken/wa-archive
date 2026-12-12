@@ -3,7 +3,7 @@ package org.dreckamstecken.waarchive.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.security.crypto.MasterKeys
 import org.json.JSONObject
 
 /** Persisted configuration of one backup target, as stored in [SecureStore]. */
@@ -34,9 +34,8 @@ object SecureStore {
         synchronized(this) {
             prefs?.let { return it }
             val created = runCatching {
-                val masterKey = MasterKey.Builder(context)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build()
+                // security-crypto 1.0.0 API: MasterKeys.getOrCreate (MasterKey.Builder came in 1.1.0)
+                val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
                 EncryptedSharedPreferences.create(
                     context,
                     PREFS_FILE,
