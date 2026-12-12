@@ -14,6 +14,9 @@ interface BackupTarget {
     /** Human readable name shown in the UI, e.g. "Nextcloud (home)". */
     val name: String
 
+    /** Optional sub-folder on the server where files are stored. Empty = target id. */
+    val remoteFolder: String get() = ""
+
     /** True when the target is reachable/configured and can be queued. */
     suspend fun exists(): Boolean
 

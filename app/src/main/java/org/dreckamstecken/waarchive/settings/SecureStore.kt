@@ -15,6 +15,8 @@ data class TargetEntry(
     val url: String,
     val username: String,
     val password: String,
+    /** Optional sub-folder on the server, e.g. "WA-Archive". Empty = base URL path. */
+    val remoteFolder: String,
 )
 
 /**
@@ -72,6 +74,7 @@ object SecureStore {
         put("url", url)
         put("username", username)
         put("password", password)
+        put("remoteFolder", remoteFolder)
     }.toString()
 
     private fun String.fromJson(): TargetEntry = JSONObject(this).let { o ->
@@ -82,6 +85,7 @@ object SecureStore {
             url = o.getString("url"),
             username = o.getString("username"),
             password = o.getString("password"),
+            remoteFolder = o.optString("remoteFolder", ""),
         )
     }
 }

@@ -13,6 +13,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.dreckamstecken.waarchive.settings.SettingsActivity
 import org.dreckamstecken.waarchive.sync.SyncManager
@@ -24,6 +26,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var statusView: TextView
     private lateinit var syncButton: Button
+    private lateinit var cancelButton: Button
+    private var syncJob: Job? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -36,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
         statusView = findViewById(R.id.status)
         syncButton = findViewById(R.id.sync_button)
+        cancelButton = findViewById(R.id.cancel_button)
         val settingsButton = findViewById<Button>(R.id.settings_button)
 
         TargetRegistry.load(this)
@@ -46,6 +51,7 @@ class MainActivity : ComponentActivity() {
         syncButton.setOnClickListener {
             if (hasMediaPermission()) sync() else permissionLauncher.launch(requiredPermissions())
         }
+        cancelButton.setOnClickListener { syncJob?.cancel() }
         settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -53,11 +59,20 @@ class MainActivity : ComponentActivity() {
 
     private fun sync() {
         syncButton.isEnabled = false
+        cancelButton.isEnabled = true
         setStatus(R.string.status_syncing)
-        lifecycleScope.launch {
-            val count = runCatching { SyncManager.sync(this@MainActivity) { setStatus(it) } }
-            syncButton.isEnabled = true
-            count.onFailure { setStatus(it.message ?: "Sync failed") }
+        syncJob = lifecycleScope.launch {
+            try {
+                val count = runCatching { SyncManager.sync(this@MainActivity) { setStatus(it) } }
+                count.onFailure {
+                    if (it is CancellationException) setStatus(R.string.status_cancelled)
+                    else setStatus(it.message ?: "Sync failed")
+                }
+            } finally {
+                syncButton.isEnabled = true
+                cancelButton.isEnabled = false
+                syncJob = null
+            }
         }
     }
 

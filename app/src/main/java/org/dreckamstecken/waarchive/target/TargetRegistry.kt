@@ -36,6 +36,7 @@ object TargetRegistry {
                             baseUrl = entry.url,
                             username = entry.username,
                             password = entry.password,
+                            remoteFolder = entry.remoteFolder,
                         )
                     )
                 )

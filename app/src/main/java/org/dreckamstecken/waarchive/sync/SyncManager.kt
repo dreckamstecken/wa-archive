@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.dreckamstecken.waarchive.data.AppDatabase
 import org.dreckamstecken.waarchive.data.ArchivedFile
+import org.dreckamstecken.waarchive.target.BackupTarget
 import org.dreckamstecken.waarchive.target.TargetRegistry
 
 /**
@@ -37,7 +38,7 @@ object SyncManager {
             onStatus("Uploading ${item.displayName}…")
             val remotePaths = mutableMapOf<String, String>()
             for (target in targets) {
-                val remotePath = remotePathFor(target.id, item)
+                val remotePath = remotePathFor(target, item)
                 runCatching {
                     context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
                         target.upload(remotePath, item.sizeBytes) { input }
@@ -62,13 +63,15 @@ object SyncManager {
         uploaded
     }
 
-    /** Remote layout: <targetId>/<type>/<sanitised name>. */
-    private fun remotePathFor(targetId: String, item: MediaItem): String {
+    /** Remote layout: <remoteFolder>/<type>/<sanitised name>; folder defaults to the target name. */
+    private fun remotePathFor(target: BackupTarget, item: MediaItem): String {
+        val fallback = target.name.ifEmpty { target.id }
+        val folder = target.remoteFolder.trim().trim('/').ifEmpty { fallback }
         val safeName = item.displayName
             .replace(Regex("""[^\w.\- ]"""), "_")
             .trim()
             .ifEmpty { "unnamed" }
-        return "$targetId/${item.mediaType}/$safeName"
+        return "$folder/${item.mediaType}/$safeName"
     }
 
     private fun uriOf(uri: String) = android.net.Uri.parse(uri)

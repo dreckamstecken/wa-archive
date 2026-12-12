@@ -12,6 +12,8 @@ data class WebDavTargetConfig(
     val baseUrl: String,
     val username: String,
     val password: String,
+    /** Optional sub-folder below the base URL path, e.g. "WA-Archive". */
+    val remoteFolder: String = "",
 )
 
 /** Nextcloud / generic WebDAV backup target. */
@@ -19,6 +21,7 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
 
     override val id: String get() = config.id
     override val name: String get() = config.name
+    override val remoteFolder: String get() = config.remoteFolder
 
     private fun client() = WebDavClient(config.baseUrl, config.username, config.password)
 

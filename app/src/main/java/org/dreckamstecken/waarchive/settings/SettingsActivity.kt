@@ -22,6 +22,7 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var urlField: EditText
     private lateinit var userField: EditText
     private lateinit var passField: EditText
+    private lateinit var folderField: EditText
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyLabel: TextView
 
@@ -36,6 +37,7 @@ class SettingsActivity : ComponentActivity() {
         urlField = findViewById(R.id.field_url)
         userField = findViewById(R.id.field_username)
         passField = findViewById(R.id.field_password)
+        folderField = findViewById(R.id.field_folder)
 
         listContainer = findViewById(R.id.target_list)
         emptyLabel = findViewById(R.id.empty_targets)
@@ -47,6 +49,7 @@ class SettingsActivity : ComponentActivity() {
             urlField.text = null
             userField.text = null
             passField.text = null
+            folderField.text = null
             formSection.visibility = View.VISIBLE
         }
         findViewById<Button>(R.id.cancel_button).setOnClickListener {
@@ -100,6 +103,7 @@ class SettingsActivity : ComponentActivity() {
         urlField.setText(entry.url)
         userField.setText(entry.username)
         passField.setText(entry.password)
+        folderField.setText(entry.remoteFolder)
         formSection.visibility = View.VISIBLE
     }
 
@@ -114,6 +118,7 @@ class SettingsActivity : ComponentActivity() {
             url = url,
             username = userField.text.toString().trim(),
             password = passField.text.toString(),
+            remoteFolder = folderField.text.toString().trim(),
         )
         SecureStore.save(this, entry)
         TargetRegistry.load(this)
