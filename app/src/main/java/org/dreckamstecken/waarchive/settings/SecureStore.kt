@@ -34,12 +34,12 @@ object SecureStore {
         synchronized(this) {
             prefs?.let { return it }
             val created = runCatching {
-                // security-crypto 1.0.0 API: MasterKeys.getOrCreate (MasterKey.Builder came in 1.1.0)
-                val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+                // security-crypto 1.0.0 API: create(fileName, masterKeyAlias, context, ...)
+                val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
                 EncryptedSharedPreferences.create(
                     PREFS_FILE,
+                    masterKeyAlias,
                     context,
-                    masterKey,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
                 )
