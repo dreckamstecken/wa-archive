@@ -1,8 +1,8 @@
 package org.dreckamstecken.waarchive.target.webdav
 
 import kotlin.coroutines.coroutineContext
-import kotlin.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
