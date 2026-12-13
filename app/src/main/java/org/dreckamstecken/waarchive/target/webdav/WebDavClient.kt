@@ -19,7 +19,10 @@ class WebDavClient(
 ) {
 
     private fun connection(path: String, method: String): HttpURLConnection {
-        val url = URL(baseUrl.trimEnd('/') + "/" + path.trimStart('/'))
+        val encoded = path.split('/').joinToString("/") { segment ->
+            java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
+        }
+        val url = URL(baseUrl.trimEnd('/') + "/" + encoded.trimStart('/'))
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 30_000

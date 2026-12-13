@@ -31,12 +31,18 @@ object SyncManager {
         val items = MediaScanner.scanWhatsApp(context)
 
         var uploaded = 0
+        var failed = 0
+        var lastError = ""
         for (item in items) {
             val known = db.find(item.uri)
-            if (known != null && known.sizeBytes == item.sizeBytes) continue
+            val targetIds = targets.map { it.id }.toSet()
+            if (known != null && known.sizeBytes == item.sizeBytes &&
+                known.remotePaths.keys.containsAll(targetIds)
+            ) continue
 
             onStatus("Uploading ${item.displayName}…")
             val remotePaths = mutableMapOf<String, String>()
+            var itemError = ""
             for (target in targets) {
                 val remotePath = remotePathFor(target, item)
                 runCatching {
@@ -44,22 +50,34 @@ object SyncManager {
                         target.upload(remotePath, item.sizeBytes) { input }
                     }
                 }.onSuccess { remotePaths[target.id] = remotePath }
-                    .onFailure { /* target offline or failed; retry on next sync */ }
+                    .onFailure { itemError = "${target.name}: ${it.message ?: it.javaClass.simpleName}" }
             }
 
-            db.upsert(
-                ArchivedFile(
-                    contentUri = item.uri,
-                    displayName = item.displayName,
-                    mediaType = item.mediaType,
-                    sizeBytes = item.sizeBytes,
-                    lastModified = item.lastModified,
-                    remotePaths = remotePaths,
+            if (remotePaths.isNotEmpty()) {
+                db.upsert(
+                    ArchivedFile(
+                        contentUri = item.uri,
+                        displayName = item.displayName,
+                        mediaType = item.mediaType,
+                        sizeBytes = item.sizeBytes,
+                        lastModified = item.lastModified,
+                        remotePaths = remotePaths,
+                    )
                 )
-            )
-            uploaded++
+                uploaded++
+            }
+            if (remotePaths.size < targets.size) {
+                failed++
+                lastError = itemError.ifEmpty { lastError }
+            }
         }
-        onStatus("Done. ${items.size} found, $uploaded uploaded.")
+        val summary = if (failed > 0) {
+            "Done. ${items.size} found, $uploaded uploaded, $failed failed" +
+                (if (lastError.isNotEmpty()) " — last error: $lastError" else "")
+        } else {
+            "Done. ${items.size} found, $uploaded uploaded."
+        }
+        onStatus(summary)
         uploaded
     }
 
