@@ -1,5 +1,7 @@
 package org.dreckamstecken.waarchive.target.webdav
 
+import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -105,13 +107,27 @@ class WebDavClient(
                 doOutput = true
             }
             try {
-                conn.outputStream.use { out -> open().use { it.copyTo(out, 64 * 1024) } }
+                conn.outputStream.use { out -> open().use { input -> copyInChunks(input, out) } }
                 val code = conn.responseCode
                 require(code in 200..299) { "WebDAV PUT $path failed: HTTP $code" }
             } finally {
                 conn.disconnect()
             }
         }
+
+    /**
+     * Chunked copy that honours coroutine cancellation between chunks, so an
+     * in-flight upload can be cancelled mid-file instead of at the next file.
+     */
+    private suspend fun copyInChunks(input: InputStream, out: OutputStream) {
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            coroutineContext.ensureActive()
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+        }
+    }
 
     /** Download remote file into [out]. */
     suspend fun get(path: String, out: OutputStream) = withContext(Dispatchers.IO) {

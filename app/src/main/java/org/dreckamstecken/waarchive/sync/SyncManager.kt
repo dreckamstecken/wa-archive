@@ -1,6 +1,8 @@
 package org.dreckamstecken.waarchive.sync
 
 import android.content.Context
+import kotlin.coroutines.currentCoroutineContext
+import kotlin.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.dreckamstecken.waarchive.data.AppDatabase
@@ -33,14 +35,15 @@ object SyncManager {
         var uploaded = 0
         var failed = 0
         var lastError = ""
-        for (item in items) {
+        for ((index, item) in items.withIndex()) {
             val known = db.find(item.uri)
             val targetIds = targets.map { it.id }.toSet()
             if (known != null && known.sizeBytes == item.sizeBytes &&
                 known.remotePaths.keys.containsAll(targetIds)
             ) continue
 
-            onStatus("Uploading ${item.displayName}…")
+            currentCoroutineContext().ensureActive()
+            onStatus("Uploading ${index + 1}/${items.size}: ${item.displayName}…")
             val remotePaths = mutableMapOf<String, String>()
             var itemError = ""
             for (target in targets) {
