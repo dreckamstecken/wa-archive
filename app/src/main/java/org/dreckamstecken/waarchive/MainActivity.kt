@@ -11,16 +11,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Observer
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import androidx.work.workDataOf
 import org.dreckamstecken.waarchive.settings.SettingsActivity
-import org.dreckamstecken.waarchive.sync.SyncManager
-import org.dreckamstecken.waarchive.sync.SyncNotifier
 import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
 import java.util.concurrent.TimeUnit
@@ -30,9 +29,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var syncButton: Button
     private lateinit var cancelButton: Button
-    private var syncJob: Job? = null
     private var pendingTargets: Set<String>? = null
-    private var lastStatusText = ""
+    private val stateObserver = Observer<List<WorkInfo>> { infos ->
+        val running = infos.any {
+            it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+        }
+        syncButton.isEnabled = !running
+        cancelButton.isEnabled = running
+    }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -64,10 +68,29 @@ class MainActivity : AppCompatActivity() {
                 showTargetDialog(targets)
             }
         }
-        cancelButton.setOnClickListener { syncJob?.cancel() }
+        cancelButton.setOnClickListener {
+            WorkManager.getInstance(this).cancelUniqueWork(MANUAL_SYNC_NAME)
+        }
         settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+
+        // Keep sync/cancel buttons in sync with the actual worker state,
+        // including after the process was restarted mid-sync.
+        WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWorkLiveData(MANUAL_SYNC_NAME)
+            .observeForever(stateObserver)
+    }
+
+    companion object {
+        private const val MANUAL_SYNC_NAME = "wa-archive-manual-sync"
+    }
+
+    override fun onDestroy() {
+        WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWorkLiveData(MANUAL_SYNC_NAME)
+            .removeObserver(stateObserver)
+        super.onDestroy()
     }
 
     /** Ask which targets to sync to — checkboxes, all ticked by default. */
@@ -93,31 +116,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runSync(selected: Set<String>) {
-        syncButton.isEnabled = false
-        cancelButton.isEnabled = true
         setStatus(R.string.status_syncing)
-        SyncNotifier.start(this)
-        syncJob = lifecycleScope.launch {
-            try {
-                val count = runCatching {
-                    SyncManager.sync(
-                        this@MainActivity,
-                        selected,
-                        onStatus = { setStatus(it) },
-                        onProgress = { current, total -> SyncNotifier.update(this@MainActivity, current, total) },
-                    )
-                }
-                count.onFailure {
-                    if (it is CancellationException) setStatus(R.string.status_cancelled)
-                    else setStatus(it.message ?: "Sync failed")
-                }
-            } finally {
-                SyncNotifier.finish(this@MainActivity, lastStatusText)
-                syncButton.isEnabled = true
-                cancelButton.isEnabled = false
-                syncJob = null
-            }
-        }
+        // Run through WorkManager: survives the process being killed in the
+        // background, which used to abort manual syncs mid-upload.
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInputData(workDataOf(SyncWorker.EXTRA_TARGET_IDS to selected.toList()))
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            MANUAL_SYNC_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
     }
 
     private fun scheduleBackgroundSync() {
@@ -130,7 +139,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setStatus(text: String) {
-        lastStatusText = text
         statusView.post { statusView.text = text }
     }
 

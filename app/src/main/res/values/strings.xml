@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">WA Archive</string>
     <string name="sync_now">Sync now</string>
-    <string name="status_idle">Idle</string>
+    <string name="status_idle">Select a target to start the sync</string>
     <string name="status_scanning">Scanning WhatsApp media…</string>
     <string name="status_syncing">Syncing to targets…</string>
     <string name="permission_rationale">Media access is needed to find WhatsApp files.</string>

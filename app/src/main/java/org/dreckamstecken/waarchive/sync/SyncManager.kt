@@ -23,6 +23,7 @@ object SyncManager {
         targetIds: Set<String>? = null,
         onStatus: (String) -> Unit = {},
         onProgress: (Int, Int) -> Unit = { _, _ -> },
+        onError: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
@@ -85,6 +86,9 @@ object SyncManager {
             if (remotePaths.size < targets.size) {
                 failed++
                 lastError = itemError.ifEmpty { lastError }
+                // Surface the error right away instead of only in the final
+                // summary, so failures are visible while the sync continues.
+                onError(itemError.ifEmpty { context.getString(R.string.status_syncing) })
             }
         }
         val summary = if (failed > 0) {

@@ -3,8 +3,11 @@ package org.dreckamstecken.waarchive.sync
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
+import org.dreckamstecken.waarchive.MainActivity
 import org.dreckamstecken.waarchive.R
 
 /**
@@ -55,10 +58,36 @@ object SyncNotifier {
         manager(context).notify(NOTIFICATION_ID, notification)
     }
 
+    /** Show an upload error in the ongoing notification while sync continues. */
+    fun reportError(context: Context, message: String) {
+        ensureChannel(context)
+        val notification = builder(context)
+            .setContentTitle(context.getString(R.string.status_syncing))
+            .setContentText(message)
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .build()
+        manager(context).notify(NOTIFICATION_ID, notification)
+    }
+
     private fun builder(context: Context) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(pendingIntent(context))
+
+    /** Tapping the notification brings the app back to the foreground. */
+    private fun pendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     private fun ensureChannel(context: Context) {
         val nm = manager(context)
