@@ -29,8 +29,9 @@ class WebDavClient(
          */
         private val okHttpMethods: MutableSet<String>? by lazy {
             listOf(
-                "com.android.okhttp.HttpURLConnectionImpl",
-                "okhttp3.internal.http.HttpURLConnectionImpl",
+                "com.android.okhttp.internal.huc.HttpURLConnectionImpl", // Android 9–13
+                "com.android.okhttp.HttpURLConnectionImpl",              // older
+                "okhttp3.internal.http.HttpURLConnectionImpl",           // okhttp3 lib
             ).firstNotNullOfOrNull { name ->
                 runCatching {
                     @Suppress("UNCHECKED_CAST")
