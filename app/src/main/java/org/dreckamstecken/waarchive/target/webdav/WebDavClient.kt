@@ -4,13 +4,16 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * Minimal WebDAV client built on [HttpURLConnection] — no extra dependencies, F-Droid friendly.
+ * Minimal WebDAV client built on OkHttp — no reflection hacks, arbitrary
+ * methods (PROPFIND/MKCOL) supported natively. Apache 2.0, F-Droid friendly.
  *
  * Supports the subset needed for backups: PROPFIND (exists/list), MKCOL, PUT, GET, DELETE.
  */
@@ -20,66 +23,47 @@ class WebDavClient(
     private val password: String,
 ) {
 
-    companion object {
-        private fun allowWebdavMethods(conn: HttpURLConnection, method: String) {
-            conn.requestMethod = method
-        }
-    }
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(java.time.Duration.ofSeconds(30))
+        .readTimeout(java.time.Duration.ofSeconds(60))
+        .build()
 
-    private fun connection(path: String, method: String): HttpURLConnection {
+    private fun urlFor(path: String): String {
         val encoded = path.split('/').joinToString("/") { segment ->
             java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
         }
-        val url = URL(baseUrl.trimEnd('/') + "/" + encoded.trimStart('/'))
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 60_000
-            setRequestProperty("Authorization", basicAuth())
-            setRequestProperty("User-Agent", "wa-archive/0.1")
-            allowWebdavMethods(this, method)
-        }
-        return conn
+        return baseUrl.trimEnd('/') + "/" + encoded.trimStart('/')
     }
 
-    /** Read error body for better failure messages. */
-    private fun errorBody(conn: HttpURLConnection): String = runCatching {
-        conn.errorStream?.bufferedReader()?.use { it.readText() }?.trim()?.take(200)
-    }.getOrNull().orEmpty()
-
-    private fun fail(conn: HttpURLConnection, verb: String, path: String, code: Int): Throwable =
-        RuntimeException(
-            "WebDAV $verb $path failed: HTTP $code" +
-                errorBody(conn).let { if (it.isNotEmpty()) " — $it" else "" }
-        )
+    private fun request(path: String, method: String, depth: String? = null): Request =
+        Request.Builder()
+            .url(urlFor(path))
+            .method(method, if (method == "PUT" || method == "MKCOL") RequestBody.EMPTY else null)
+            .header("Authorization", basicAuth())
+            .header("User-Agent", "wa-archive/0.1")
+            .apply { if (depth != null) header("Depth", depth) }
+            .build()
 
     private fun basicAuth(): String {
         val raw = "$username:$password"
-        return "Basic " + android.util.Base64.encodeToString(
+        return android.util.Base64.encodeToString(
             raw.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP
-        )
+        ).let { "Basic $it" }
     }
 
     /** True when the remote path exists (file or collection). */
     suspend fun exists(path: String): Boolean = withContext(Dispatchers.IO) {
-        val conn = connection(path, "PROPFIND").apply { setRequestProperty("Depth", "0") }
-        conn.connectTimeout = 15_000
-        try {
-            conn.responseCode in 200..299
-        } finally {
-            conn.disconnect()
+        client.newCall(request(path, "PROPFIND", depth = "0")).execute().use {
+            it.code in 200..299
         }
     }
 
     /** List children of [path] (one level, Depth: 1). Empty list when path does not exist. */
     suspend fun list(path: String): List<String> = withContext(Dispatchers.IO) {
-        val conn = connection(path, "PROPFIND").apply { setRequestProperty("Depth", "1") }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) return@withContext emptyList()
-            val xml = conn.inputStream.bufferedReader().use { it.readText() }
+        client.newCall(request(path, "PROPFIND", depth = "1")).execute().use { resp ->
+            if (resp.code !in 200..299) return@withContext emptyList()
+            val xml = resp.body?.string().orEmpty()
             parseHrefs(xml, path)
-        } finally {
-            conn.disconnect()
         }
     }
 
@@ -103,11 +87,8 @@ class WebDavClient(
         var current = ""
         for (segment in segments) {
             current += "/$segment"
-            val conn = connection(current, "MKCOL")
-            try {
-                conn.responseCode // 201 created, 405 already exists — both fine
-            } finally {
-                conn.disconnect()
+            client.newCall(request(current, "MKCOL")).execute().use {
+                // 201 created, 405 already exists — both fine
             }
         }
     }
@@ -116,54 +97,48 @@ class WebDavClient(
     suspend fun put(path: String, contentLength: Long, open: () -> InputStream) =
         withContext(Dispatchers.IO) {
             mkdirs(path.substringBeforeLast('/', ""))
-            val conn = connection(path, "PUT").apply {
-                setRequestProperty("Content-Length", contentLength.toString())
-                setRequestProperty("Content-Type", "application/octet-stream")
-                setFixedLengthStreamingMode(contentLength)
-                doOutput = true
+            val body = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength() = contentLength
+                override fun writeTo(sink: okio.BufferedSink) {
+                    open().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            sink.write(buffer, 0, read)
+                        }
+                    }
+                }
             }
-            try {
-                conn.outputStream.use { out -> open().use { input -> copyInChunks(input, out) } }
-                val code = conn.responseCode
-                if (code !in 200..299) throw fail(conn, "PUT", path, code)
-            } finally {
-                conn.disconnect()
+            val req = Request.Builder()
+                .url(urlFor(path))
+                .put(body)
+                .header("Authorization", basicAuth())
+                .header("User-Agent", "wa-archive/0.1")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code !in 200..299) throw RuntimeException(
+                    "WebDAV PUT $path failed: HTTP ${resp.code}" +
+                        resp.body?.string()?.trim()?.take(200)?.let { if (it.isNotEmpty()) " — $it" }.orEmpty()
+                )
             }
         }
-
-    /**
-     * Chunked copy that honours coroutine cancellation between chunks, so an
-     * in-flight upload can be cancelled mid-file instead of at the next file.
-     */
-    private suspend fun copyInChunks(input: InputStream, out: OutputStream) {
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            coroutineContext.ensureActive()
-            val read = input.read(buffer)
-            if (read < 0) break
-            out.write(buffer, 0, read)
-        }
-    }
 
     /** Download remote file into [out]. */
     suspend fun get(path: String, out: OutputStream) = withContext(Dispatchers.IO) {
-        val conn = connection(path, "GET")
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw fail(conn, "GET", path, code)
-            conn.inputStream.use { it.copyTo(out, 64 * 1024) }
-        } finally {
-            conn.disconnect()
+        client.newCall(request(path, "GET")).execute().use { resp ->
+            if (resp.code !in 200..299) throw RuntimeException(
+                "WebDAV GET $path failed: HTTP ${resp.code}" +
+                    resp.body?.string()?.trim()?.take(200)?.let { if (it.isNotEmpty()) " — $it" }.orEmpty()
+            )
+            resp.body?.byteStream()?.use { stream -> stream.copyTo(out, 64 * 1024) }
         }
     }
 
     /** Delete remote file. No-op when missing. */
     suspend fun delete(path: String) = withContext(Dispatchers.IO) {
-        val conn = connection(path, "DELETE")
-        try {
-            conn.responseCode
-        } finally {
-            conn.disconnect()
-        }
+        client.newCall(request(path, "DELETE")).execute().use { }
     }
 }
