@@ -32,6 +32,8 @@
         style="?android:attr/borderlessButtonStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/settings" />
+        android:background="@drawable/bg_settings_button"
+        android:text="@string/settings"
+        android:textColor="#FF000000" />
 
 </LinearLayout>

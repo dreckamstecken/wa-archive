@@ -21,40 +21,8 @@ class WebDavClient(
 ) {
 
     companion object {
-        /**
-         * Android's platform HttpURLConnection delegates to an OkHttp-based impl whose
-         * static METHODS whitelist rejects anything but OPTIONS/GET/HEAD/POST/PUT/DELETE/
-         * TRACE/PATCH — which kills MKCOL/PROPFIND with a ProtocolException. Extend the
-         * set once via reflection so WebDAV verbs get through.
-         */
-        private val okHttpMethods: MutableSet<String>? by lazy {
-            listOf(
-                "com.android.okhttp.internal.huc.HttpURLConnectionImpl", // Android 9–13
-                "com.android.okhttp.HttpURLConnectionImpl",              // older
-                "okhttp3.internal.http.HttpURLConnectionImpl",           // okhttp3 lib
-            ).firstNotNullOfOrNull { name ->
-                runCatching {
-                    val value = Class.forName(name)
-                        .getDeclaredField("METHODS")
-                        .apply { isAccessible = true }
-                        .get(null)
-                    when (value) {
-                        is Set<*> -> {
-                            @Suppress("UNCHECKED_CAST")
-                            value as Set<String>
-                        }
-                        // Android's platform impl exposes METHODS as String[]
-                        is Array<*> -> value.filterIsInstance<String>().toMutableSet()
-                        else -> null
-                    }?.toMutableSet()
-                }.getOrNull()
-            }
-        }
-
         private fun allowWebdavMethods(conn: HttpURLConnection, method: String) {
-            val methods = okHttpMethods
-            if (methods != null) methods.add(method)
-            else conn.requestMethod = method
+            conn.requestMethod = method
         }
     }
 
