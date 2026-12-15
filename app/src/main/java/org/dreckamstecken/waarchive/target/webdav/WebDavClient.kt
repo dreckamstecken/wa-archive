@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -38,7 +39,7 @@ class WebDavClient(
     private fun request(path: String, method: String, depth: String? = null): Request =
         Request.Builder()
             .url(urlFor(path))
-            .method(method, if (method == "PUT" || method == "MKCOL") RequestBody.EMPTY else null)
+            .method(method, if (method == "MKCOL") ByteArray(0).toRequestBody(null) else null)
             .header("Authorization", basicAuth())
             .header("User-Agent", "wa-archive/0.1")
             .apply { if (depth != null) header("Depth", depth) }
@@ -49,6 +50,12 @@ class WebDavClient(
         return android.util.Base64.encodeToString(
             raw.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP
         ).let { "Basic $it" }
+    }
+
+    /** " — <body>" suffix for error messages, truncated to 200 chars. */
+    private fun errorSuffix(resp: okhttp3.Response): String {
+        val text = resp.body?.string()?.trim()?.take(200).orEmpty()
+        return if (text.isNotEmpty()) " — $text" else ""
     }
 
     /** True when the remote path exists (file or collection). */
@@ -120,8 +127,7 @@ class WebDavClient(
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.code !in 200..299) throw RuntimeException(
-                    "WebDAV PUT $path failed: HTTP ${resp.code}" +
-                        resp.body?.string()?.trim()?.take(200)?.let { if (it.isNotEmpty()) " — $it" }.orEmpty()
+                    "WebDAV PUT $path failed: HTTP ${resp.code}${errorSuffix(resp)}"
                 )
             }
         }
@@ -130,8 +136,7 @@ class WebDavClient(
     suspend fun get(path: String, out: OutputStream) = withContext(Dispatchers.IO) {
         client.newCall(request(path, "GET")).execute().use { resp ->
             if (resp.code !in 200..299) throw RuntimeException(
-                "WebDAV GET $path failed: HTTP ${resp.code}" +
-                    resp.body?.string()?.trim()?.take(200)?.let { if (it.isNotEmpty()) " — $it" }.orEmpty()
+                "WebDAV GET $path failed: HTTP ${resp.code}${errorSuffix(resp)}"
             )
             resp.body?.byteStream()?.use { stream -> stream.copyTo(out, 64 * 1024) }
         }
