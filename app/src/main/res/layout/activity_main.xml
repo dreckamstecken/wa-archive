@@ -29,7 +29,6 @@
 
     <Button
         android:id="@+id/settings_button"
-        style="?android:attr/borderlessButtonStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_settings_button"

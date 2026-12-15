@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.dreckamstecken.waarchive.settings.SettingsActivity
 import org.dreckamstecken.waarchive.sync.SyncManager
+import org.dreckamstecken.waarchive.sync.SyncNotifier
 import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
 import java.util.concurrent.TimeUnit
@@ -31,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cancelButton: Button
     private var syncJob: Job? = null
     private var pendingTargets: Set<String>? = null
+    private var lastStatusText = ""
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -94,16 +96,23 @@ class MainActivity : AppCompatActivity() {
         syncButton.isEnabled = false
         cancelButton.isEnabled = true
         setStatus(R.string.status_syncing)
+        SyncNotifier.start(this)
         syncJob = lifecycleScope.launch {
             try {
                 val count = runCatching {
-                    SyncManager.sync(this@MainActivity, selected) { setStatus(it) }
+                    SyncManager.sync(
+                        this@MainActivity,
+                        selected,
+                        onStatus = { setStatus(it) },
+                        onProgress = { current, total -> SyncNotifier.update(this@MainActivity, current, total) },
+                    )
                 }
                 count.onFailure {
                     if (it is CancellationException) setStatus(R.string.status_cancelled)
                     else setStatus(it.message ?: "Sync failed")
                 }
             } finally {
+                SyncNotifier.finish(this@MainActivity, lastStatusText)
                 syncButton.isEnabled = true
                 cancelButton.isEnabled = false
                 syncJob = null
@@ -121,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setStatus(text: String) {
+        lastStatusText = text
         statusView.post { statusView.text = text }
     }
 
@@ -139,6 +149,7 @@ class MainActivity : AppCompatActivity() {
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_AUDIO,
+                Manifest.permission.POST_NOTIFICATIONS,
             )
         } else {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)

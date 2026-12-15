@@ -11,6 +11,9 @@ interface ArchivedFileDao {
     @Query("SELECT * FROM archived_files WHERE contentUri = :uri LIMIT 1")
     suspend fun find(uri: String): ArchivedFile?
 
+    @Query("SELECT * FROM archived_files WHERE displayName = :name AND sizeBytes = :sizeBytes LIMIT 1")
+    suspend fun findBySignature(name: String, sizeBytes: Long): ArchivedFile?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(file: ArchivedFile)
 

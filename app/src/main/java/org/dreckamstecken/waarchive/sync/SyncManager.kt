@@ -22,6 +22,7 @@ object SyncManager {
         context: Context,
         targetIds: Set<String>? = null,
         onStatus: (String) -> Unit = {},
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Int = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
@@ -38,13 +39,16 @@ object SyncManager {
         var failed = 0
         var lastError = ""
         for ((index, item) in items.withIndex()) {
-            val known = db.find(item.uri)
+            // MediaStore URIs are not stable across reboots/rescans, so fall
+            // back to matching name+size to avoid re-uploading known files.
+            val known = db.find(item.uri) ?: db.findBySignature(item.displayName, item.sizeBytes)
             val registeredIds = targets.map { it.id }.toSet()
             if (known != null && known.sizeBytes == item.sizeBytes &&
                 known.remotePaths.keys.containsAll(registeredIds)
             ) continue
 
             currentCoroutineContext().ensureActive()
+            onProgress(index + 1, items.size)
             onStatus(
                 context.getString(
                     R.string.status_uploading,
