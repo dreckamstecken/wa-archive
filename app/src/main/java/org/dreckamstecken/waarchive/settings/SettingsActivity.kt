@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import org.dreckamstecken.waarchive.R
@@ -43,6 +44,13 @@ class SettingsActivity : ComponentActivity() {
         emptyLabel = findViewById(R.id.empty_targets)
 
         findViewById<Button>(R.id.save_button).setOnClickListener { save() }
+
+        val darkSwitch = findViewById<Switch>(R.id.dark_mode_switch)
+        darkSwitch.isChecked = ThemePreference.isDark(this)
+        darkSwitch.setOnCheckedChangeListener { _, checked ->
+            ThemePreference.setDark(this, checked)
+            recreate()
+        }
         findViewById<Button>(R.id.add_button).setOnClickListener {
             editingId = null
             nameField.text = null

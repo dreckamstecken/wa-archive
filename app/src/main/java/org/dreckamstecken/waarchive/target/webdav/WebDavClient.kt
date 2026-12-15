@@ -20,21 +20,60 @@ class WebDavClient(
     private val password: String,
 ) {
 
+    companion object {
+        /**
+         * Android's platform HttpURLConnection delegates to an OkHttp-based impl whose
+         * static METHODS whitelist rejects anything but OPTIONS/GET/HEAD/POST/PUT/DELETE/
+         * TRACE/PATCH — which kills MKCOL/PROPFIND with a ProtocolException. Extend the
+         * set once via reflection so WebDAV verbs get through.
+         */
+        private val okHttpMethods: MutableSet<String>? by lazy {
+            listOf(
+                "com.android.okhttp.HttpURLConnectionImpl",
+                "okhttp3.internal.http.HttpURLConnectionImpl",
+            ).firstNotNullOfOrNull { name ->
+                runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    Class.forName(name)
+                        .getDeclaredField("METHODS")
+                        .apply { isAccessible = true }
+                        .get(null) as? MutableSet<String>
+                }.getOrNull()
+            }
+        }
+
+        private fun allowWebdavMethods(conn: HttpURLConnection, method: String) {
+            val methods = okHttpMethods
+            if (methods != null) methods.add(method)
+            else conn.requestMethod = method
+        }
+    }
+
     private fun connection(path: String, method: String): HttpURLConnection {
         val encoded = path.split('/').joinToString("/") { segment ->
             java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
         }
         val url = URL(baseUrl.trimEnd('/') + "/" + encoded.trimStart('/'))
         val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = method
             connectTimeout = 30_000
             readTimeout = 60_000
             setRequestProperty("Authorization", basicAuth())
-            setRequestProperty("Depth", "0")
             setRequestProperty("User-Agent", "wa-archive/0.1")
+            allowWebdavMethods(conn, method)
         }
         return conn
     }
+
+    /** Read error body for better failure messages. */
+    private fun errorBody(conn: HttpURLConnection): String = runCatching {
+        conn.errorStream?.bufferedReader()?.use { it.readText() }?.trim()?.take(200)
+    }.getOrNull().orEmpty()
+
+    private fun fail(conn: HttpURLConnection, verb: String, path: String, code: Int): Throwable =
+        RuntimeException(
+            "WebDAV $verb $path failed: HTTP $code" +
+                errorBody(conn).let { if (it.isNotEmpty()) " — $it" else "" }
+        )
 
     private fun basicAuth(): String {
         val raw = "$username:$password"
@@ -45,7 +84,7 @@ class WebDavClient(
 
     /** True when the remote path exists (file or collection). */
     suspend fun exists(path: String): Boolean = withContext(Dispatchers.IO) {
-        val conn = connection(path, "PROPFIND")
+        val conn = connection(path, "PROPFIND").apply { setRequestProperty("Depth", "0") }
         conn.connectTimeout = 15_000
         try {
             conn.responseCode in 200..299
@@ -109,7 +148,7 @@ class WebDavClient(
             try {
                 conn.outputStream.use { out -> open().use { input -> copyInChunks(input, out) } }
                 val code = conn.responseCode
-                require(code in 200..299) { "WebDAV PUT $path failed: HTTP $code" }
+                if (code !in 200..299) throw fail(conn, "PUT", path, code)
             } finally {
                 conn.disconnect()
             }
@@ -134,7 +173,7 @@ class WebDavClient(
         val conn = connection(path, "GET")
         try {
             val code = conn.responseCode
-            require(code in 200..299) { "WebDAV GET $path failed: HTTP $code" }
+            if (code !in 200..299) throw fail(conn, "GET", path, code)
             conn.inputStream.use { it.copyTo(out, 64 * 1024) }
         } finally {
             conn.disconnect()
