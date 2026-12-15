@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.dreckamstecken.waarchive.R
 import org.dreckamstecken.waarchive.data.AppDatabase
 import org.dreckamstecken.waarchive.data.ArchivedFile
 import org.dreckamstecken.waarchive.target.BackupTarget
@@ -26,11 +27,11 @@ object SyncManager {
         val db = AppDatabase.get(context).archivedFileDao()
         val targets = TargetRegistry.all.filter { targetIds == null || it.id in targetIds }
         if (targets.isEmpty()) {
-            onStatus("No backup target registered")
+            onStatus(context.getString(R.string.status_no_targets))
             return@withContext 0
         }
 
-        onStatus("Scanning WhatsApp media…")
+        onStatus(context.getString(R.string.status_scanning))
         val items = MediaScanner.scanWhatsApp(context)
 
         var uploaded = 0
@@ -44,7 +45,14 @@ object SyncManager {
             ) continue
 
             currentCoroutineContext().ensureActive()
-            onStatus("Uploading ${index + 1}/${items.size}: ${item.displayName}…")
+            onStatus(
+                context.getString(
+                    R.string.status_uploading,
+                    index + 1,
+                    items.size,
+                    item.displayName,
+                )
+            )
             val remotePaths = mutableMapOf<String, String>()
             var itemError = ""
             for (target in targets) {
@@ -76,10 +84,9 @@ object SyncManager {
             }
         }
         val summary = if (failed > 0) {
-            "Done. ${items.size} found, $uploaded uploaded, $failed failed" +
-                (if (lastError.isNotEmpty()) " — last error: $lastError" else "")
+            context.getString(R.string.status_done_with_errors, items.size, uploaded, failed, lastError)
         } else {
-            "Done. ${items.size} found, $uploaded uploaded."
+            context.getString(R.string.status_done, items.size, uploaded)
         }
         onStatus(summary)
         uploaded

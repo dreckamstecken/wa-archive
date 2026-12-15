@@ -23,4 +23,8 @@
     <string name="delete">Delete</string>
     <string name="no_targets">No backup targets yet. Add one to get started.</string>
     <string name="no_targets_selected">No target selected. Tick at least one.</string>
+    <string name="status_no_targets">No backup target registered</string>
+    <string name="status_uploading">Uploading %1$d/%2$d: %3$s…</string>
+    <string name="status_done">Done. %1$d found, %2$d uploaded.</string>
+    <string name="status_done_with_errors">Done. %1$d found, %2$d uploaded, %3$d failed — last error: %4$s</string>
 </resources>

@@ -5,15 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
@@ -25,19 +24,21 @@ import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
 import java.util.concurrent.TimeUnit
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private lateinit var statusView: TextView
     private lateinit var syncButton: Button
     private lateinit var cancelButton: Button
-    private lateinit var targetsTitle: TextView
-    private lateinit var targetSelection: LinearLayout
-    private val targetCheckBoxes = mutableMapOf<String, CheckBox>()
     private var syncJob: Job? = null
+    private var pendingTargets: Set<String>? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            if (grants.values.any { it }) sync() else setStatus(R.string.permission_rationale)
+            if (grants.values.any { it }) {
+                pendingTargets?.let { runSync(it) }
+            } else {
+                setStatus(R.string.permission_rationale)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,15 +48,19 @@ class MainActivity : ComponentActivity() {
         statusView = findViewById(R.id.status)
         syncButton = findViewById(R.id.sync_button)
         cancelButton = findViewById(R.id.cancel_button)
-        targetsTitle = findViewById(R.id.targets_title)
-        targetSelection = findViewById(R.id.target_selection)
         val settingsButton = findViewById<Button>(R.id.settings_button)
 
         TargetRegistry.load(this)
         scheduleBackgroundSync()
 
         syncButton.setOnClickListener {
-            if (hasMediaPermission()) sync() else permissionLauncher.launch(requiredPermissions())
+            TargetRegistry.load(this)
+            val targets = TargetRegistry.all
+            if (targets.isEmpty()) {
+                setStatus(R.string.no_targets)
+            } else {
+                showTargetDialog(targets)
+            }
         }
         cancelButton.setOnClickListener { syncJob?.cancel() }
         settingsButton.setOnClickListener {
@@ -63,43 +68,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Refresh the checkbox list on (re)entry — targets may have changed in Settings. */
-    override fun onResume() {
-        super.onResume()
-        renderTargetSelection()
+    /** Ask which targets to sync to — checkboxes, all ticked by default. */
+    private fun showTargetDialog(targets: List<org.dreckamstecken.waarchive.target.BackupTarget>) {
+        val names = targets.map { it.name }.toTypedArray()
+        val checked = BooleanArray(targets.size) { true }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.targets_title)
+            .setMultiChoiceItems(names, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton(R.string.sync_now) { _, _ ->
+                val selected = targets.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
+                if (selected.isEmpty()) {
+                    setStatus(R.string.no_targets_selected)
+                } else if (hasMediaPermission()) {
+                    runSync(selected)
+                } else {
+                    pendingTargets = selected
+                    permissionLauncher.launch(requiredPermissions())
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
-    private fun renderTargetSelection() {
-        TargetRegistry.load(this)
-        targetSelection.removeAllViews()
-        targetCheckBoxes.clear()
-        targetsTitle.visibility = if (TargetRegistry.all.isEmpty()) View.GONE else View.VISIBLE
-        if (TargetRegistry.all.isEmpty()) {
-            statusView.setText(R.string.no_targets)
-            return
-        }
-        TargetRegistry.all.forEach { target ->
-            CheckBox(this).apply {
-                text = target.name
-                isChecked = true
-                targetSelection.addView(this)
-            }.also { targetCheckBoxes[target.id] = it }
-        }
-    }
-
-    private fun sync() {
-        val selected = targetCheckBoxes.filterValues { it.isChecked }.keys.toSet()
-        if (selected.isEmpty() && targetCheckBoxes.isNotEmpty()) {
-            setStatus(R.string.no_targets_selected)
-            return
-        }
+    private fun runSync(selected: Set<String>) {
         syncButton.isEnabled = false
         cancelButton.isEnabled = true
         setStatus(R.string.status_syncing)
         syncJob = lifecycleScope.launch {
             try {
                 val count = runCatching {
-                    SyncManager.sync(this@MainActivity, selected.ifEmpty { null }) { setStatus(it) }
+                    SyncManager.sync(this@MainActivity, selected) { setStatus(it) }
                 }
                 count.onFailure {
                     if (it is CancellationException) setStatus(R.string.status_cancelled)
@@ -117,7 +115,7 @@ class MainActivity : ComponentActivity() {
         val request = PeriodicWorkRequestBuilder<SyncWorker>(12, TimeUnit.HOURS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "wa-archive-sync",
-            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
     }

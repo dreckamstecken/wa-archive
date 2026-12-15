@@ -7,7 +7,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import org.dreckamstecken.waarchive.R
 import org.dreckamstecken.waarchive.target.TargetRegistry
 import java.util.UUID
@@ -16,7 +16,7 @@ import java.util.UUID
  * CRUD UI for backup targets. Only the WebDAV type exists so far;
  * SMB/SFTP/USB/S3 will add more type options later.
  */
-class SettingsActivity : ComponentActivity() {
+class SettingsActivity : AppCompatActivity() {
 
     private lateinit var formSection: View
     private lateinit var nameField: EditText

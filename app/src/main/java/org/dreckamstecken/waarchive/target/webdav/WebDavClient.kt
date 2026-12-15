@@ -34,11 +34,19 @@ class WebDavClient(
                 "okhttp3.internal.http.HttpURLConnectionImpl",           // okhttp3 lib
             ).firstNotNullOfOrNull { name ->
                 runCatching {
-                    @Suppress("UNCHECKED_CAST")
-                    Class.forName(name)
+                    val value = Class.forName(name)
                         .getDeclaredField("METHODS")
                         .apply { isAccessible = true }
-                        .get(null) as? MutableSet<String>
+                        .get(null)
+                    when (value) {
+                        is Set<*> -> {
+                            @Suppress("UNCHECKED_CAST")
+                            value as Set<String>
+                        }
+                        // Android's platform impl exposes METHODS as String[]
+                        is Array<*> -> value.filterIsInstance<String>().toMutableSet()
+                        else -> null
+                    }?.toMutableSet()
                 }.getOrNull()
             }
         }

@@ -6,21 +6,6 @@
     android:padding="24dp">
 
     <TextView
-        android:id="@+id/targets_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/targets_title"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/target_selection"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical" />
-
-    <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
