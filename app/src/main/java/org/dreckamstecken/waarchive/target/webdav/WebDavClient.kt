@@ -59,7 +59,7 @@ class WebDavClient(
             readTimeout = 60_000
             setRequestProperty("Authorization", basicAuth())
             setRequestProperty("User-Agent", "wa-archive/0.1")
-            allowWebdavMethods(conn, method)
+            allowWebdavMethods(this, method)
         }
         return conn
     }
