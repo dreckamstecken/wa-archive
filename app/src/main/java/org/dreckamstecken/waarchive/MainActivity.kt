@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +30,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var syncButton: Button
     private lateinit var cancelButton: Button
+    private lateinit var targetsTitle: TextView
+    private lateinit var targetSelection: LinearLayout
+    private val targetCheckBoxes = mutableMapOf<String, CheckBox>()
     private var syncJob: Job? = null
 
     private val permissionLauncher =
@@ -41,12 +47,12 @@ class MainActivity : ComponentActivity() {
         statusView = findViewById(R.id.status)
         syncButton = findViewById(R.id.sync_button)
         cancelButton = findViewById(R.id.cancel_button)
+        targetsTitle = findViewById(R.id.targets_title)
+        targetSelection = findViewById(R.id.target_selection)
         val settingsButton = findViewById<Button>(R.id.settings_button)
 
         TargetRegistry.load(this)
         scheduleBackgroundSync()
-
-        if (TargetRegistry.all.isEmpty()) statusView.setText(R.string.no_targets)
 
         syncButton.setOnClickListener {
             if (hasMediaPermission()) sync() else permissionLauncher.launch(requiredPermissions())
@@ -57,13 +63,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Refresh the checkbox list on (re)entry — targets may have changed in Settings. */
+    override fun onResume() {
+        super.onResume()
+        renderTargetSelection()
+    }
+
+    private fun renderTargetSelection() {
+        TargetRegistry.load(this)
+        targetSelection.removeAllViews()
+        targetCheckBoxes.clear()
+        targetsTitle.visibility = if (TargetRegistry.all.isEmpty()) View.GONE else View.VISIBLE
+        if (TargetRegistry.all.isEmpty()) {
+            statusView.setText(R.string.no_targets)
+            return
+        }
+        TargetRegistry.all.forEach { target ->
+            CheckBox(this).apply {
+                text = target.name
+                isChecked = true
+                targetSelection.addView(this)
+            }.also { targetCheckBoxes[target.id] = it }
+        }
+    }
+
     private fun sync() {
+        val selected = targetCheckBoxes.filterValues { it.isChecked }.keys.toSet()
+        if (selected.isEmpty() && targetCheckBoxes.isNotEmpty()) {
+            setStatus(R.string.no_targets_selected)
+            return
+        }
         syncButton.isEnabled = false
         cancelButton.isEnabled = true
         setStatus(R.string.status_syncing)
         syncJob = lifecycleScope.launch {
             try {
-                val count = runCatching { SyncManager.sync(this@MainActivity) { setStatus(it) } }
+                val count = runCatching {
+                    SyncManager.sync(this@MainActivity, selected.ifEmpty { null }) { setStatus(it) }
+                }
                 count.onFailure {
                     if (it is CancellationException) setStatus(R.string.status_cancelled)
                     else setStatus(it.message ?: "Sync failed")

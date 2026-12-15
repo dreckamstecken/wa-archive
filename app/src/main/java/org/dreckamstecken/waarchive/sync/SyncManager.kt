@@ -19,11 +19,12 @@ object SyncManager {
 
     suspend fun sync(
         context: Context,
+        targetIds: Set<String>? = null,
         onStatus: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
-        val targets = TargetRegistry.all
+        val targets = TargetRegistry.all.filter { targetIds == null || it.id in targetIds }
         if (targets.isEmpty()) {
             onStatus("No backup target registered")
             return@withContext 0
@@ -37,9 +38,9 @@ object SyncManager {
         var lastError = ""
         for ((index, item) in items.withIndex()) {
             val known = db.find(item.uri)
-            val targetIds = targets.map { it.id }.toSet()
+            val registeredIds = targets.map { it.id }.toSet()
             if (known != null && known.sizeBytes == item.sizeBytes &&
-                known.remotePaths.keys.containsAll(targetIds)
+                known.remotePaths.keys.containsAll(registeredIds)
             ) continue
 
             currentCoroutineContext().ensureActive()
