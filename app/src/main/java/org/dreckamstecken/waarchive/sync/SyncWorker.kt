@@ -18,7 +18,7 @@ class SyncWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val targetIds = inputData.getStringArray(EXTRA_TARGET_IDS)?.toSet()
+        val targetIds = inputData.getStringArrayList(EXTRA_TARGET_IDS)?.toSet()
         Logger.log("sync", "Worker started (targets=${targetIds ?: "all"})")
         SyncNotifier.start(applicationContext)
         return try {

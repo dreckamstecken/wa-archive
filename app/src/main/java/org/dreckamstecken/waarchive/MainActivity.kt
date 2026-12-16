@@ -12,13 +12,13 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import org.dreckamstecken.waarchive.settings.SettingsActivity
 import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
@@ -123,7 +123,13 @@ class MainActivity : AppCompatActivity() {
         // Run through WorkManager: survives the process being killed in the
         // background, which used to abort manual syncs mid-upload.
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInputData(workDataOf(SyncWorker.EXTRA_TARGET_IDS to selected.toList()))
+            .setInputData(
+                Data.Builder()
+                    // Data.Builder only accepts a java.util.ArrayList here —
+                    // Kotlin's List (e.g. SingletonList for one element) threw.
+                    .putStringArrayList(SyncWorker.EXTRA_TARGET_IDS, ArrayList(selected))
+                    .build(),
+            )
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(
             MANUAL_SYNC_NAME,
