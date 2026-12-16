@@ -74,6 +74,9 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        findViewById<Button>(R.id.logs_button).setOnClickListener {
+            startActivity(Intent(this, LogsActivity::class.java))
+        }
 
         // Keep sync/cancel buttons in sync with the actual worker state,
         // including after the process was restarted mid-sync.

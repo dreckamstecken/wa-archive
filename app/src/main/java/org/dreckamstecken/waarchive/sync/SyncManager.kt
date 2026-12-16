@@ -10,6 +10,7 @@ import org.dreckamstecken.waarchive.data.AppDatabase
 import org.dreckamstecken.waarchive.data.ArchivedFile
 import org.dreckamstecken.waarchive.target.BackupTarget
 import org.dreckamstecken.waarchive.target.TargetRegistry
+import org.dreckamstecken.waarchive.util.Logger
 
 /**
  * Core sync logic: find WhatsApp media, upload everything not yet archived
@@ -35,6 +36,7 @@ object SyncManager {
 
         onStatus(context.getString(R.string.status_scanning))
         val items = MediaScanner.scanWhatsApp(context)
+        Logger.log("sync", "Scan found ${items.size} media items")
 
         var uploaded = 0
         var failed = 0
@@ -67,7 +69,10 @@ object SyncManager {
                         target.upload(remotePath, item.sizeBytes) { input }
                     }
                 }.onSuccess { remotePaths[target.id] = remotePath }
-                    .onFailure { itemError = "${target.name}: ${it.message ?: it.javaClass.simpleName}" }
+                    .onFailure {
+                        Logger.log("sync", "Upload failed (${target.name} → $remotePath): ${it.javaClass.simpleName}: ${it.message}")
+                        itemError = "${target.name}: ${it.message ?: it.javaClass.simpleName}"
+                    }
             }
 
             if (remotePaths.isNotEmpty()) {

@@ -35,6 +35,12 @@
             android:exported="false"
             android:label="@string/settings"
             android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".LogsActivity"
+            android:exported="false"
+            android:label="@string/logs"
+            android:parentActivityName=".MainActivity" />
     </application>
 
 </manifest>

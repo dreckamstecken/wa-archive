@@ -30,4 +30,7 @@
     <string name="status_uploading">Uploading %1$d/%2$d: %3$s…</string>
     <string name="status_done">Done. %1$d found, %2$d uploaded.</string>
     <string name="status_done_with_errors">Done. %1$d found, %2$d uploaded, %3$d failed — last error: %4$s</string>
+    <string name="logs">Logs</string>
+    <string name="logs_clear">Clear log</string>
+    <string name="logs_empty">No log entries yet.</string>
 </resources>

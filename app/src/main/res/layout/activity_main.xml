@@ -35,4 +35,10 @@
         android:text="@string/settings"
         android:textColor="#FF000000" />
 
+    <Button
+        android:id="@+id/logs_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/logs" />
+
 </LinearLayout>

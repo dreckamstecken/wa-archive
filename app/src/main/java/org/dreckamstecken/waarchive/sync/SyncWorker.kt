@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import org.dreckamstecken.waarchive.R
+import org.dreckamstecken.waarchive.util.Logger
 
 /**
  * Background sync. Runs [SyncManager.sync] and reports progress via the
@@ -18,6 +19,7 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         val targetIds = inputData.getStringArray(EXTRA_TARGET_IDS)?.toSet()
+        Logger.log("sync", "Worker started (targets=${targetIds ?: "all"})")
         SyncNotifier.start(applicationContext)
         return try {
             val count = SyncManager.sync(
@@ -26,12 +28,14 @@ class SyncWorker(
                 onProgress = { current, total -> SyncNotifier.update(applicationContext, current, total) },
                 onError = { SyncNotifier.reportError(applicationContext, it) },
             )
+            Logger.log("sync", "Worker finished, uploaded $count files")
             SyncNotifier.finish(
                 applicationContext,
                 applicationContext.getString(R.string.sync_worker_done, count),
             )
             Result.success()
         } catch (e: Exception) {
+            Logger.log("sync", "Worker failed: ${e.javaClass.simpleName}: ${e.message}")
             SyncNotifier.finish(applicationContext, e.message ?: "Sync failed")
             // Retry with backoff on network errors.
             Result.retry()
