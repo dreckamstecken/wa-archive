@@ -125,9 +125,9 @@ class MainActivity : AppCompatActivity() {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInputData(
                 Data.Builder()
-                    // Data.Builder only accepts a java.util.ArrayList here —
-                    // Kotlin's List (e.g. SingletonList for one element) threw.
-                    .putStringArrayList(SyncWorker.EXTRA_TARGET_IDS, ArrayList(selected))
+                    // Data.Builder.put only accepts String/String[]/byte[]/Long —
+                    // Kotlin's List (e.g. SingletonList) threw IllegalArgumentException.
+                    .putStringArray(SyncWorker.EXTRA_TARGET_IDS, selected.toTypedArray())
                     .build(),
             )
             .build()
