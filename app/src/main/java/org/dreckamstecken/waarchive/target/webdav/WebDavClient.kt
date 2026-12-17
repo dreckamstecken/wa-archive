@@ -126,7 +126,7 @@ class WebDavClient(
 
     companion object {
         /** LAN IP of the Nextcloud server, used when DNS resolution fails. */
-        private const val FALLBACK_IP = "192.18.1.27"
+        private const val FALLBACK_IP = "192.168.1.23"
 
         /** DNS lookup with fallback to [FALLBACK_IP] when resolution fails. */
         fun resolveWithFallback(hostname: String): List<InetAddress> =
