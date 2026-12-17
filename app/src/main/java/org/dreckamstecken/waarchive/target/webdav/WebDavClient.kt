@@ -42,7 +42,10 @@ class WebDavClient(
         // The phone's DNS resolver failed to resolve the target host on-device
         // (UnknownHostException), so fall back to the server's LAN IP. Safe
         // because the TOFU fingerprint pins the server identity anyway.
-        .dns(Dns { hostname -> resolveWithFallback(hostname) })
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                resolveWithFallback(hostname)
+        })
         .sslSocketFactory(
             SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf(trustManager), null)
@@ -128,7 +131,7 @@ class WebDavClient(
         /** DNS lookup with fallback to [FALLBACK_IP] when resolution fails. */
         fun resolveWithFallback(hostname: String): List<InetAddress> =
             try {
-                InetAddress.getAllByName(hostname)
+                InetAddress.getAllByName(hostname).toList()
             } catch (_: UnknownHostException) {
                 listOf(InetAddress.getByName(FALLBACK_IP))
             }
