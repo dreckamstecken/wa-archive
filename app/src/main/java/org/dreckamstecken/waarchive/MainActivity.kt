@@ -12,6 +12,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -19,9 +20,14 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.dreckamstecken.waarchive.settings.SecureStore
 import org.dreckamstecken.waarchive.settings.SettingsActivity
 import org.dreckamstecken.waarchive.sync.SyncWorker
 import org.dreckamstecken.waarchive.target.TargetRegistry
+import org.dreckamstecken.waarchive.target.webdav.WebDavClient
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -118,8 +124,52 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /**
+     * Starts the sync after checking certificate trust (TOFU): if a selected
+     * target has an unknown fingerprint, ask whether to trust it first.
+     */
     private fun runSync(selected: Set<String>) {
-        setStatus(R.string.status_syncing)
+        if (selected.isEmpty()) {
+            setStatus(R.string.no_targets_selected)
+            return
+        }
+        val untrusted = TargetRegistry.all.firstOrNull { t ->
+            t.baseUrl.isNotEmpty() &&
+                hostOf(t.baseUrl)?.let { SecureStore.trustedFingerprint(this, it) } == null
+        }
+        val host = untrusted?.baseUrl?.let { hostOf(it) }
+        if (untrusted == null || host == null) {
+            setStatus(R.string.status_syncing)
+            enqueueSync(selected)
+            return
+        }
+        lifecycleScope.launch {
+            val fingerprint = withContext(Dispatchers.IO) {
+                WebDavClient.fetchFingerprint(untrusted.baseUrl).getOrNull()
+            }
+            if (fingerprint == null) {
+                // Host unreachable entirely — let the sync attempt record the error.
+                setStatus(R.string.status_syncing)
+                enqueueSync(selected)
+                return@launch
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle(R.string.trust_cert_title)
+                .setMessage(getString(R.string.trust_cert_message, host, fingerprint))
+                .setPositiveButton(R.string.trust_cert_yes) { _, _ ->
+                    SecureStore.trustFingerprint(this@MainActivity, host, fingerprint)
+                    TargetRegistry.load(this@MainActivity) // rebuild target with the trusted fingerprint
+                    runSync(selected)
+                }
+                .setNegativeButton(R.string.trust_cert_no) { _, _ -> runSync(selected - untrusted.id) }
+                .show()
+        }
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { java.net.URI(url).host }.getOrNull()
+
+    private fun enqueueSync(selected: Set<String>) {
         // Run through WorkManager: survives the process being killed in the
         // background, which used to abort manual syncs mid-upload.
         val request = OneTimeWorkRequestBuilder<SyncWorker>()

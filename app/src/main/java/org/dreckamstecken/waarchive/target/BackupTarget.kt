@@ -17,6 +17,9 @@ interface BackupTarget {
     /** Optional sub-folder on the server where files are stored. Empty = target id. */
     val remoteFolder: String get() = ""
 
+    /** Base URL of the server endpoint (for trust checks). Empty when not applicable. */
+    val baseUrl: String get() = ""
+
     /** True when the target is reachable/configured and can be queued. */
     suspend fun exists(): Boolean
 

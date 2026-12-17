@@ -11,6 +11,10 @@
     <string name="sync_channel_name">Sync</string>
     <string name="sync_progress">Uploading %1$d of %2$d…</string>
     <string name="sync_worker_done">Sync finished (%1$d new files)</string>
+    <string name="trust_cert_title">Trust certificate?</string>
+    <string name="trust_cert_message">Unknown certificate for %1$s.\n\nFingerprint:\n%2$s\n\nTrust it and sync anyway?</string>
+    <string name="trust_cert_yes">Trust &amp; sync</string>
+    <string name="trust_cert_no">Skip target</string>
     <string name="dark_mode">Dark mode</string>
     <string name="targets_title">Backup targets</string>
     <string name="add_target">Add target</string>

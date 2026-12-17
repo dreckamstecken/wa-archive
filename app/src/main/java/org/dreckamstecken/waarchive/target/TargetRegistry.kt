@@ -37,6 +37,9 @@ object TargetRegistry {
                             username = entry.username,
                             password = entry.password,
                             remoteFolder = entry.remoteFolder,
+                            trustedFingerprint = SecureStore.trustedFingerprint(
+                                context, runCatching { java.net.URI(entry.url).host }.getOrNull() ?: entry.url
+                            ),
                         )
                     )
                 )

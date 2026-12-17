@@ -11,6 +11,10 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 
 /**
  * Minimal WebDAV client built on OkHttp — no reflection hacks, arbitrary
@@ -22,12 +26,78 @@ class WebDavClient(
     private val baseUrl: String,
     private val username: String,
     private val password: String,
+    /** SHA-256 fingerprint (hex, no colons) the user accepted for this host, or null. */
+    private val trustedFingerprint: String? = null,
 ) {
+
+    private val trustManager: X509TrustManager = buildTrustManager()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(java.time.Duration.ofSeconds(30))
         .readTimeout(java.time.Duration.ofSeconds(60))
+        .sslSocketFactory(trustManager, trustManager)
         .build()
+
+    /**
+     * Trust manager that accepts the server cert only when its SHA-256
+     * fingerprint matches the one stored for this host (TOFU trust).
+     */
+    private fun buildTrustManager(): X509TrustManager {
+        val default = defaultTrustManager()
+        return object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
+                default.checkClientTrusted(chain, authType)
+
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                val fp = fingerprint(chain[0])
+                if (trustedFingerprint != null && fp.equals(trustedFingerprint, ignoreCase = true)) return
+                val cause = if (trustedFingerprint == null)
+                    "certificate not trusted yet"
+                else
+                    "fingerprint changed (expected $trustedFingerprint, got $fp)"
+                throw javax.net.ssl.SSLHandshakeException(
+                    "$cause — server cert fingerprint: $fp"
+                )
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> =
+                default.acceptedIssuers
+        }
+    }
+
+    private fun defaultTrustManager(): X509TrustManager {
+        val ctx = SSLContext.getInstance("TLS")
+        ctx.init(null, null, null)
+        return ctx.trustManager as X509TrustManager
+    }
+
+    companion object {
+        /** SHA-256 fingerprint (hex) of the server certificate at [baseUrl]'s host. */
+        fun fetchFingerprint(baseUrl: String): Result<String> = runCatching {
+            val url = java.net.URI(baseUrl)
+            val host = url.host
+            val port = if (url.port > 0) url.port else 443
+            java.net.Socket(host, port).use { socket ->
+                // Trust everything here: we only need the cert to show the user.
+                val trustAll = object : X509TrustManager {
+                    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+                    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
+                    override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+                }
+                val ctx = SSLContext.getInstance("TLS")
+                ctx.init(null, arrayOf(trustAll), null)
+                val ssl = ctx.socketFactory.createSocket(socket, host, port, true) as javax.net.ssl.SSLSocket
+                ssl.startHandshake()
+                val chain = ssl.serverCertificateChain
+                    ?: throw java.io.IOException("no certificate presented")
+                fingerprint(chain[0])
+            }
+        }
+
+        private fun fingerprint(cert: X509Certificate): String =
+            MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+                .joinToString("") { "%02X".format(it) }
+    }
 
     private fun urlFor(path: String): String {
         val encoded = path.split('/').joinToString("/") { segment ->

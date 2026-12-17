@@ -27,6 +27,7 @@ data class TargetEntry(
 object SecureStore {
 
     private const val PREFS_FILE = "wa_archive_targets"
+    private const val FP_PREFIX = "fp_"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -65,6 +66,14 @@ object SecureStore {
 
     fun delete(context: Context, id: String) {
         get(context).edit().remove(id).apply()
+    }
+
+    /** SHA-256 fingerprint of the TLS certificate the user accepted for [host], or null. */
+    fun trustedFingerprint(context: Context, host: String): String? =
+        get(context).getString(FP_PREFIX + host, null)
+
+    fun trustFingerprint(context: Context, host: String, fingerprint: String) {
+        get(context).edit().putString(FP_PREFIX + host, fingerprint).apply()
     }
 
     private fun TargetEntry.toJson(): String = JSONObject().apply {
