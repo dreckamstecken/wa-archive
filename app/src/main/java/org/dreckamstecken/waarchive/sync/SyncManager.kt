@@ -124,7 +124,7 @@ object SyncManager {
      * files (HTTP 423) fail transiently; a second attempt usually gets
      * through, and the failure is only reported after all attempts.
      */
-    private suspend fun retryUpload(attempts: Int = 3, block: () -> Unit): Result<Unit> {
+    private suspend fun retryUpload(attempts: Int = 3, block: suspend () -> Unit): Result<Unit> {
         var last: Throwable? = null
         for (attempt in 0 until attempts) {
             runCatching { block() }
