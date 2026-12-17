@@ -54,7 +54,7 @@ class WebDavClient(
                 default.checkClientTrusted(chain, authType)
 
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val fp = fingerprint(chain[0])
+                val fp = fingerprint(chain[0].encoded)
                 if (trustedFingerprint != null && fp.equals(trustedFingerprint, ignoreCase = true)) return
                 val cause = if (trustedFingerprint == null)
                     "certificate not trusted yet"
