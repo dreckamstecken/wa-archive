@@ -41,7 +41,42 @@ class WebDavClient(
             }.socketFactory,
             trustManager,
         )
+        .hostnameVerifier { host, session -> acceptableHost(host, session) }
         .build()
+
+    /**
+     * Hostname check for the target URL. IP literals are accepted outright
+     * (the TOFU fingerprint pins the server identity anyway); DNS names must
+     * match a SAN or CN entry of the server certificate.
+     */
+    private fun acceptableHost(host: String, session: javax.net.ssl.SSLSession): Boolean {
+        if (host.contains(':') || host.all { c -> c.isDigit() || c == '.' }) return true
+        val leaf = session.peerCertificates.firstOrNull() as? X509Certificate ?: return false
+        val names = leaf.subjectAlternativeNames
+            ?.filter { it[0] == 2 }
+            ?.mapNotNull { it.getOrNull(1) as? String }
+            .orEmpty()
+            .ifEmpty { listOfNotNull(cnOf(leaf)) }
+        return names.any { matches(it, host) }
+    }
+
+    /** Wildcard-aware hostname match (`*.example.com` matches `a.example.com`). */
+    private fun matches(pattern: String, host: String): Boolean {
+        if (pattern.equals(host, ignoreCase = true)) return true
+        if (!pattern.startsWith("*.")) return false
+        val suffix = pattern.substring(2).lowercase()
+        val h = host.lowercase()
+        val dot = h.indexOf('.')
+        return dot in 1 until h.length && h.substring(dot + 1) == suffix
+    }
+
+    private fun cnOf(cert: X509Certificate): String? =
+        cert.subjectX500Principal.name
+            .split(',')
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("CN=") }
+            ?.removePrefix("CN=")
+            ?.takeIf { it.isNotEmpty() }
 
     /**
      * Trust manager that accepts the server cert only when its SHA-256
