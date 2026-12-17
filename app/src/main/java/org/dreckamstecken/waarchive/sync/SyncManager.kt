@@ -3,6 +3,7 @@ package org.dreckamstecken.waarchive.sync
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.dreckamstecken.waarchive.R
@@ -64,7 +65,7 @@ object SyncManager {
             var itemError = ""
             for (target in targets) {
                 val remotePath = remotePathFor(target, item)
-                runCatching {
+                retryUpload {
                     context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
                         target.upload(remotePath, item.sizeBytes) { input }
                     }
@@ -117,4 +118,23 @@ object SyncManager {
     }
 
     private fun uriOf(uri: String) = android.net.Uri.parse(uri)
+
+    /**
+     * Upload with retry and exponential backoff. Large videos and locked
+     * files (HTTP 423) fail transiently; a second attempt usually gets
+     * through, and the failure is only reported after all attempts.
+     */
+    private suspend fun retryUpload(attempts: Int = 3, block: () -> Unit): Result<Unit> {
+        var last: Throwable? = null
+        for (attempt in 0 until attempts) {
+            runCatching { block() }
+                .onSuccess { return Result.success(Unit) }
+                .onFailure { last = it }
+            if (attempt < attempts - 1) {
+                currentCoroutineContext().ensureActive()
+                delay(2000L * (1L shl attempt))
+            }
+        }
+        return Result.failure(last ?: IllegalStateException("upload failed"))
+    }
 }
