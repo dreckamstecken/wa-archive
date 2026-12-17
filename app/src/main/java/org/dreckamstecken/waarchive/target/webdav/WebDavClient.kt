@@ -35,7 +35,12 @@ class WebDavClient(
     private val client = OkHttpClient.Builder()
         .connectTimeout(java.time.Duration.ofSeconds(30))
         .readTimeout(java.time.Duration.ofSeconds(60))
-        .sslSocketFactory(trustManager, trustManager)
+        .sslSocketFactory(
+            SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf(trustManager), null)
+            }.socketFactory,
+            trustManager,
+        )
         .build()
 
     /**
@@ -66,9 +71,11 @@ class WebDavClient(
     }
 
     private fun defaultTrustManager(): X509TrustManager {
-        val ctx = SSLContext.getInstance("TLS")
-        ctx.init(null, null, null)
-        return ctx.trustManager as X509TrustManager
+        val tmf = javax.net.ssl.TrustManagerFactory.getInstance(
+            javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()
+        )
+        tmf.init(null as java.security.KeyStore?)
+        return tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
     }
 
     companion object {
@@ -88,7 +95,7 @@ class WebDavClient(
                 ctx.init(null, arrayOf(trustAll), null)
                 val ssl = ctx.socketFactory.createSocket(socket, host, port, true) as javax.net.ssl.SSLSocket
                 ssl.startHandshake()
-                val chain = ssl.serverCertificateChain
+                val chain = ssl.session.peerCertificateChain
                     ?: throw java.io.IOException("no certificate presented")
                 fingerprint(chain[0])
             }
