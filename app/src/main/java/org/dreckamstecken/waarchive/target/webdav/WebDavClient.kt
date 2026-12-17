@@ -97,12 +97,14 @@ class WebDavClient(
                 ssl.startHandshake()
                 val chain = ssl.session.peerCertificateChain
                     ?: throw java.io.IOException("no certificate presented")
-                fingerprint(chain[0])
+                // chain[0] is javax.security.cert.X509Certificate on some API
+                // levels — go through the raw encoded bytes instead of the type.
+                fingerprint(chain[0].encoded)
             }
         }
 
-        private fun fingerprint(cert: X509Certificate): String =
-            MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        private fun fingerprint(encoded: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(encoded)
                 .joinToString("") { "%02X".format(it) }
     }
 
