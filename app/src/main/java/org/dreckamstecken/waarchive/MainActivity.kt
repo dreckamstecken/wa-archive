@@ -183,7 +183,9 @@ class MainActivity : AppCompatActivity() {
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(
             MANUAL_SYNC_NAME,
-            ExistingWorkPolicy.REPLACE,
+            // KEEP: a tap while a sync is already running must not cancel the
+            // in-flight upload (REPLACE caused mid-upload JobCancellationException).
+            ExistingWorkPolicy.KEEP,
             request,
         )
     }

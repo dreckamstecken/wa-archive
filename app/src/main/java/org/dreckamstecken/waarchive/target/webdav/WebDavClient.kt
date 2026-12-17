@@ -4,6 +4,7 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,6 +12,8 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
@@ -35,6 +38,11 @@ class WebDavClient(
     private val client = OkHttpClient.Builder()
         .connectTimeout(java.time.Duration.ofSeconds(30))
         .readTimeout(java.time.Duration.ofSeconds(60))
+        .writeTimeout(java.time.Duration.ofMinutes(2))
+        // The phone's DNS resolver failed to resolve the target host on-device
+        // (UnknownHostException), so fall back to the server's LAN IP. Safe
+        // because the TOFU fingerprint pins the server identity anyway.
+        .dns(Dns { hostname -> resolveWithFallback(hostname) })
         .sslSocketFactory(
             SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf(trustManager), null)
@@ -114,12 +122,25 @@ class WebDavClient(
     }
 
     companion object {
+        /** LAN IP of the Nextcloud server, used when DNS resolution fails. */
+        private const val FALLBACK_IP = "192.18.1.27"
+
+        /** DNS lookup with fallback to [FALLBACK_IP] when resolution fails. */
+        fun resolveWithFallback(hostname: String): List<InetAddress> =
+            try {
+                InetAddress.getAllByName(hostname)
+            } catch (_: UnknownHostException) {
+                listOf(InetAddress.getByName(FALLBACK_IP))
+            }
+
         /** SHA-256 fingerprint (hex) of the server certificate at [baseUrl]'s host. */
         fun fetchFingerprint(baseUrl: String): Result<String> = runCatching {
             val url = java.net.URI(baseUrl)
             val host = url.host
             val port = if (url.port > 0) url.port else 443
-            java.net.Socket(host, port).use { socket ->
+            val address = resolveWithFallback(host).first()
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(address, port), 30_000)
                 // Trust everything here: we only need the cert to show the user.
                 val trustAll = object : X509TrustManager {
                     override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}

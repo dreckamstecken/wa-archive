@@ -35,6 +35,14 @@ class SyncWorker(
             )
             Result.success()
         } catch (e: Exception) {
+            if (e is java.util.concurrent.CancellationException ||
+                e.javaClass.simpleName == "JobCancellationException"
+            ) {
+                // Worker cancelled mid-run (e.g. replaced by a newer sync or
+                // the user tapped Cancel) — not a real failure, just retry.
+                Logger.log("sync", "Worker cancelled mid-run, retrying later")
+                return Result.retry()
+            }
             Logger.log("sync", "Worker failed: ${e.javaClass.simpleName}: ${e.message}")
             SyncNotifier.finish(applicationContext, e.message ?: "Sync failed")
             // Retry with backoff on network errors.
