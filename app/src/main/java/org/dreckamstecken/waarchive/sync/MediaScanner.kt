@@ -14,11 +14,14 @@ data class MediaItem(
 )
 
 /**
- * Finds WhatsApp media via MediaStore. No root and no Google services needed.
+ * Finds WhatsApp media and chat databases via MediaStore. No root and no
+ * Google services needed.
  *
  * WhatsApp folders differ between WhatsApp and WhatsApp Business, and newer
  * versions use "Android/media/…". The query below matches any path containing
- * "WhatsApp" plus the standard MediaStore collections.
+ * "WhatsApp" plus the standard MediaStore collections:
+ * - `…/WhatsApp/Media/…` — photos, videos, voice notes, documents
+ * - `…/WhatsApp/Databases/…` — encrypted msgstore chat history backups
  */
 object MediaScanner {
 
@@ -28,8 +31,10 @@ object MediaScanner {
             MediaStore.Files.getContentUri("external"),
         )
         for (collection in collections) {
-            val selection = "${MediaStore.Files.FileColumns.DATA} LIKE ?"
-            val args = arrayOf("%WhatsApp/Media%")
+            val selection =
+                "${MediaStore.Files.FileColumns.DATA} LIKE ? OR " +
+                "${MediaStore.Files.FileColumns.DATA} LIKE ?"
+            val args = arrayOf("%WhatsApp/Media%", "%WhatsApp/Databases%")
             context.contentResolver.query(
                 collection,
                 arrayOf(

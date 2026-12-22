@@ -17,6 +17,8 @@ data class TargetEntry(
     val password: String,
     /** Optional sub-folder on the server, e.g. "WA-Archive". Empty = base URL path. */
     val remoteFolder: String,
+    /** "any" or "wifi": when "wifi", the target is skipped on mobile data. */
+    val network: String,
 )
 
 /**
@@ -84,6 +86,7 @@ object SecureStore {
         put("username", username)
         put("password", password)
         put("remoteFolder", remoteFolder)
+        put("network", network)
     }.toString()
 
     private fun String.fromJson(): TargetEntry = JSONObject(this).let { o ->
@@ -95,6 +98,7 @@ object SecureStore {
             username = o.getString("username"),
             password = o.getString("password"),
             remoteFolder = o.optString("remoteFolder", ""),
+            network = o.optString("network", "any"),
         )
     }
 }

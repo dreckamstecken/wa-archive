@@ -66,6 +66,13 @@
                 android:hint="@string/password_hint"
                 android:inputType="textPassword" />
 
+            <Switch
+                android:id="@+id/network_switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:text="@string/wifi_only_switch" />
+
             <EditText
                 android:id="@+id/field_folder"
                 android:layout_width="match_parent"

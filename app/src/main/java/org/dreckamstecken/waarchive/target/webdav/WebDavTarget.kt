@@ -16,6 +16,8 @@ data class WebDavTargetConfig(
     val remoteFolder: String = "",
     /** SHA-256 fingerprint (hex) of the accepted server certificate, or null. */
     val trustedFingerprint: String? = null,
+    /** "any" or "wifi"; wifi-only targets are skipped on mobile data. */
+    val network: String = "any",
 )
 
 /** Nextcloud / generic WebDAV backup target. */
@@ -25,6 +27,7 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
     override val name: String get() = config.name
     override val remoteFolder: String get() = config.remoteFolder
     override val baseUrl: String get() = config.baseUrl
+    override val network: String get() = config.network
 
     private fun client() = WebDavClient(
         config.baseUrl, config.username, config.password, config.trustedFingerprint

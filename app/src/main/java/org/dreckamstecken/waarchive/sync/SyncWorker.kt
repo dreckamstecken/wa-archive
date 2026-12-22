@@ -25,7 +25,17 @@ class SyncWorker(
             val count = SyncManager.sync(
                 applicationContext,
                 targetIds,
-                onProgress = { current, total -> SyncNotifier.update(applicationContext, current, total) },
+                onProgress = { current, total ->
+                    SyncNotifier.update(applicationContext, current, total)
+                    // Mirror progress into WorkInfo so an open MainActivity
+                    // can show it in the UI too.
+                    setProgress(
+                        androidx.work.workDataOf(
+                            KEY_PROGRESS_CURRENT to current.toLong(),
+                            KEY_PROGRESS_TOTAL to total.toLong(),
+                        ),
+                    )
+                },
                 onError = { SyncNotifier.reportError(applicationContext, it) },
             )
             Logger.log("sync", "Worker finished, uploaded $count files")
@@ -52,5 +62,7 @@ class SyncWorker(
 
     companion object {
         const val EXTRA_TARGET_IDS = "target_ids"
+        const val KEY_PROGRESS_CURRENT = "progress_current"
+        const val KEY_PROGRESS_TOTAL = "progress_total"
     }
 }

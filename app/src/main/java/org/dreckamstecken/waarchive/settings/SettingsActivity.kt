@@ -24,6 +24,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var userField: EditText
     private lateinit var passField: EditText
     private lateinit var folderField: EditText
+    private lateinit var networkSwitch: Switch
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyLabel: TextView
 
@@ -39,6 +40,7 @@ class SettingsActivity : AppCompatActivity() {
         userField = findViewById(R.id.field_username)
         passField = findViewById(R.id.field_password)
         folderField = findViewById(R.id.field_folder)
+        networkSwitch = findViewById(R.id.network_switch)
 
         listContainer = findViewById(R.id.target_list)
         emptyLabel = findViewById(R.id.empty_targets)
@@ -58,6 +60,7 @@ class SettingsActivity : AppCompatActivity() {
             userField.text = null
             passField.text = null
             folderField.text = null
+            networkSwitch.isChecked = false
             formSection.visibility = View.VISIBLE
         }
         findViewById<Button>(R.id.cancel_button).setOnClickListener {
@@ -112,6 +115,7 @@ class SettingsActivity : AppCompatActivity() {
         userField.setText(entry.username)
         passField.setText(entry.password)
         folderField.setText(entry.remoteFolder)
+        networkSwitch.isChecked = entry.network == "wifi"
         formSection.visibility = View.VISIBLE
     }
 
@@ -127,6 +131,7 @@ class SettingsActivity : AppCompatActivity() {
             username = userField.text.toString().trim(),
             password = passField.text.toString(),
             remoteFolder = folderField.text.toString().trim(),
+            network = if (networkSwitch.isChecked) "wifi" else "any",
         )
         SecureStore.save(this, entry)
         TargetRegistry.load(this)

@@ -13,10 +13,11 @@ Works on all Android versions; built and tested with GrapheneOS, but no Google s
 ## Features
 
 - **Media archive** — scans the WhatsApp media folder via the MediaStore API (no root needed)
+- **Chat backup** — encrypted msgstore databases (chat history) are archived alongside the media
 - **Multiple backup targets** *(planned)* — Nextcloud/WebDAV first, then SMB, SFTP, USB and S3
-- **Duplicate detection** — files are hashed, unchanged media is skipped
-- **Offline queue** — uploads wait for connectivity (e.g. Wi-Fi) instead of burning mobile data
-- **Chat export support** *(planned)* — parse WhatsApp chat export zips to archive the texts too
+- **Duplicate detection** — known files are matched by URI and name+size, unchanged media is skipped
+- **Automatic sync** — runs every 12 hours in the background; per-target option to sync only over Wi-Fi
+- **Progress UI** — sync progress shown in the app and as a notification; tap the notification to open the app
 
 ## Planned backup targets
 

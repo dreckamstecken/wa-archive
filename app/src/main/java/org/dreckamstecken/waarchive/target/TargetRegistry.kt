@@ -40,6 +40,7 @@ object TargetRegistry {
                             trustedFingerprint = SecureStore.trustedFingerprint(
                                 context, runCatching { java.net.URI(entry.url).host }.getOrNull() ?: entry.url
                             ),
+                            network = entry.network,
                         )
                     )
                 )

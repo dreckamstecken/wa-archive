@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -16,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -33,6 +36,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusView: TextView
+    private lateinit var progressBar: ProgressBar
     private lateinit var syncButton: Button
     private lateinit var cancelButton: Button
     private var pendingTargets: Set<String>? = null
@@ -42,6 +46,25 @@ class MainActivity : AppCompatActivity() {
         }
         syncButton.isEnabled = !running
         cancelButton.isEnabled = running
+        infos.firstOrNull {
+            it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
+        }?.let { info ->
+            val current = info.progress.getLong(SyncWorker.KEY_PROGRESS_CURRENT, -1)
+            val total = info.progress.getLong(SyncWorker.KEY_PROGRESS_TOTAL, -1)
+            if (total > 0) {
+                progressBar.max = total.toInt()
+                progressBar.progress = current.coerceAtLeast(0)
+                progressBar.visibility = View.VISIBLE
+                statusView.setText(R.string.status_syncing)
+            } else {
+                // Scan phase (no total yet) — show indeterminate bar.
+                progressBar.isIndeterminate = true
+                progressBar.visibility = View.VISIBLE
+                statusView.setText(R.string.status_scanning)
+            }
+        } ?: run {
+            progressBar.visibility = View.GONE
+        }
     }
 
     private val permissionLauncher =
@@ -58,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         statusView = findViewById(R.id.status)
+        progressBar = findViewById(R.id.progress_bar)
         syncButton = findViewById(R.id.sync_button)
         cancelButton = findViewById(R.id.cancel_button)
         val settingsButton = findViewById<Button>(R.id.settings_button)
@@ -180,6 +204,17 @@ class MainActivity : AppCompatActivity() {
                     .putStringArray(SyncWorker.EXTRA_TARGET_IDS, selected.toTypedArray())
                     .build(),
             )
+            // Relaxed constraints: the old defaults (unmetered network + idle)
+            // made the worker get cancelled ~10 min into every upload, which
+            // restarted the whole sync. Now it just runs.
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresCharging(false)
+                    .setRequiresBatteryNotLow(false)
+                    .setRequiresDeviceIdle(false)
+                    .build(),
+            )
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(
             MANUAL_SYNC_NAME,
@@ -191,7 +226,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scheduleBackgroundSync() {
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(12, TimeUnit.HOURS).build()
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(12, TimeUnit.HOURS)
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresCharging(false)
+                    .setRequiresBatteryNotLow(false)
+                    .setRequiresDeviceIdle(false)
+                    .build(),
+            )
+            .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "wa-archive-sync",
             ExistingPeriodicWorkPolicy.KEEP,

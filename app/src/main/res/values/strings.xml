@@ -16,6 +16,7 @@
     <string name="trust_cert_yes">Trust &amp; sync</string>
     <string name="trust_cert_no">Skip target</string>
     <string name="dark_mode">Dark mode</string>
+    <string name="wifi_only_switch">Upload only over Wi-Fi</string>
     <string name="targets_title">Backup targets</string>
     <string name="add_target">Add target</string>
     <string name="target_name_hint">Name (e.g. Nextcloud)</string>

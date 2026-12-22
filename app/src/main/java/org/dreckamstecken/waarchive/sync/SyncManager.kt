@@ -29,7 +29,12 @@ object SyncManager {
     ): Int = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
-        val targets = TargetRegistry.all.filter { targetIds == null || it.id in targetIds }
+        // Per-target network constraint: "wifi" targets are skipped while
+        // the phone is on mobile data, so re-syncs stay cheap.
+        val wifiAvailable = isWifiConnected(context)
+        val targets = TargetRegistry.all
+            .filter { targetIds == null || it.id in targetIds }
+            .filter { target -> target.network != "wifi" || wifiAvailable }
         if (targets.isEmpty()) {
             onStatus(context.getString(R.string.status_no_targets))
             return@withContext 0
@@ -118,6 +123,12 @@ object SyncManager {
     }
 
     private fun uriOf(uri: String) = android.net.Uri.parse(uri)
+
+    private fun isWifiConnected(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+    }
 
     /**
      * Upload with retry and exponential backoff. Large videos and locked

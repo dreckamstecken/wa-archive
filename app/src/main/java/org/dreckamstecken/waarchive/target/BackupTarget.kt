@@ -20,6 +20,9 @@ interface BackupTarget {
     /** Base URL of the server endpoint (for trust checks). Empty when not applicable. */
     val baseUrl: String get() = ""
 
+    /** "any" or "wifi". When "wifi", the target is skipped while on mobile data. */
+    val network: String get() = "any"
+
     /** True when the target is reachable/configured and can be queued. */
     suspend fun exists(): Boolean
 
