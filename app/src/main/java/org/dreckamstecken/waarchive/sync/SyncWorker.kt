@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.dreckamstecken.waarchive.R
 import org.dreckamstecken.waarchive.util.Logger
 
@@ -17,6 +21,10 @@ class SyncWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+
+    // Non-suspend callback (onError) still needs to push progress into
+    // WorkInfo; launch into our own scope for that.
+    private val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override suspend fun doWork(): Result {
         val targetIds = inputData.getStringArray(EXTRA_TARGET_IDS)?.toSet()
@@ -44,20 +52,21 @@ class SyncWorker(
                 onError = {
                     SyncNotifier.reportError(applicationContext, it)
                     lastError = it
-                    setProgress(
-                        workDataOf(
-                            KEY_PROGRESS_CURRENT to -1L,
-                            KEY_PROGRESS_TOTAL to -1L,
-                            KEY_ERROR_TEXT to it,
-                        ),
-                    )
+                    workerScope.launch {
+                        setProgress(
+                            workDataOf(
+                                KEY_PROGRESS_CURRENT to -1L,
+                                KEY_PROGRESS_TOTAL to -1L,
+                                KEY_ERROR_TEXT to it,
+                            ),
+                        )
+                    }
                 },
             )
             Logger.log("sync", "Worker finished, uploaded $count files")
             val doneText = applicationContext.getString(R.string.sync_worker_done, count)
             SyncNotifier.finish(applicationContext, doneText)
-            setOutputData(workDataOf(KEY_FINAL_TEXT to doneText))
-            Result.success()
+            Result.success(workDataOf(KEY_FINAL_TEXT to doneText))
         } catch (e: Exception) {
             if (e is java.util.concurrent.CancellationException ||
                 e.javaClass.simpleName == "JobCancellationException"
