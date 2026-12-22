@@ -28,9 +28,10 @@ class SyncWorker(
                 onProgress = { current, total ->
                     SyncNotifier.update(applicationContext, current, total)
                     // Mirror progress into WorkInfo so an open MainActivity
-                    // can show it in the UI too.
-                    setProgress(
-                        androidx.work.workDataOf(
+                    // can show it in the UI too. progressFuture.set is the
+                    // non-suspend variant (the lambda is not a coroutine).
+                    progressFuture.set(
+                        workDataOf(
                             KEY_PROGRESS_CURRENT to current.toLong(),
                             KEY_PROGRESS_TOTAL to total.toLong(),
                         ),
