@@ -22,6 +22,9 @@ class SyncWorker(
         val targetIds = inputData.getStringArray(EXTRA_TARGET_IDS)?.toSet()
         Logger.log("sync", "Worker started (targets=${targetIds ?: "all"})")
         SyncNotifier.start(applicationContext)
+        // Last per-file error message, mirrored into WorkInfo so an open
+        // MainActivity can show the same text the notification shows.
+        var lastError: String? = null
         return try {
             val count = SyncManager.sync(
                 applicationContext,
@@ -34,16 +37,26 @@ class SyncWorker(
                         workDataOf(
                             KEY_PROGRESS_CURRENT to current.toLong(),
                             KEY_PROGRESS_TOTAL to total.toLong(),
+                            KEY_ERROR_TEXT to (lastError ?: ""),
                         ),
                     )
                 },
-                onError = { SyncNotifier.reportError(applicationContext, it) },
+                onError = {
+                    SyncNotifier.reportError(applicationContext, it)
+                    lastError = it
+                    setProgress(
+                        workDataOf(
+                            KEY_PROGRESS_CURRENT to -1L,
+                            KEY_PROGRESS_TOTAL to -1L,
+                            KEY_ERROR_TEXT to it,
+                        ),
+                    )
+                },
             )
             Logger.log("sync", "Worker finished, uploaded $count files")
-            SyncNotifier.finish(
-                applicationContext,
-                applicationContext.getString(R.string.sync_worker_done, count),
-            )
+            val doneText = applicationContext.getString(R.string.sync_worker_done, count)
+            SyncNotifier.finish(applicationContext, doneText)
+            setOutputData(workDataOf(KEY_FINAL_TEXT to doneText))
             Result.success()
         } catch (e: Exception) {
             if (e is java.util.concurrent.CancellationException ||
@@ -56,6 +69,13 @@ class SyncWorker(
             }
             Logger.log("sync", "Worker failed: ${e.javaClass.simpleName}: ${e.message}")
             SyncNotifier.finish(applicationContext, e.message ?: "Sync failed")
+            setProgress(
+                workDataOf(
+                    KEY_PROGRESS_CURRENT to -1L,
+                    KEY_PROGRESS_TOTAL to -1L,
+                    KEY_ERROR_TEXT to (e.message ?: "Sync failed"),
+                ),
+            )
             // Retry with backoff on network errors.
             Result.retry()
         }
@@ -65,5 +85,7 @@ class SyncWorker(
         const val EXTRA_TARGET_IDS = "target_ids"
         const val KEY_PROGRESS_CURRENT = "progress_current"
         const val KEY_PROGRESS_TOTAL = "progress_total"
+        const val KEY_ERROR_TEXT = "error_text"
+        const val KEY_FINAL_TEXT = "final_text"
     }
 }

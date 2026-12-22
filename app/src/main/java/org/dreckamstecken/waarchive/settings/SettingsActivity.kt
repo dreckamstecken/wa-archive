@@ -1,6 +1,12 @@
 package org.dreckamstecken.waarchive.settings
 
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
@@ -39,6 +45,49 @@ class SettingsActivity : AppCompatActivity() {
 
     private var editingId: String? = null
 
+    private val activeGreen = Color.parseColor("#4CAF50")
+
+    // Re-evaluate the switch colour whenever connectivity changes.
+    private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = updateWifiSwitch()
+        override fun onLost(network: Network) = updateWifiSwitch()
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+            updateWifiSwitch()
+    }
+
+    private fun isOnWifi(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    /** Green only while the switch is on AND the phone is actually on Wi-Fi. */
+    private fun updateWifiSwitch() {
+        if (!::networkSwitch.isInitialized) return
+        val active = networkSwitch.isChecked && isOnWifi()
+        val tint = if (active) ColorStateList.valueOf(activeGreen) else null
+        networkSwitch.thumbTintList = tint
+        networkSwitch.trackTintList = tint
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.registerNetworkCallback(
+            android.net.NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build(),
+            wifiCallback,
+        )
+        updateWifiSwitch()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+            .unregisterNetworkCallback(wifiCallback)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -50,6 +99,7 @@ class SettingsActivity : AppCompatActivity() {
         passField = findViewById(R.id.field_password)
         folderField = findViewById(R.id.field_folder)
         networkSwitch = findViewById(R.id.network_switch)
+        networkSwitch.setOnCheckedChangeListener { _, _ -> updateWifiSwitch() }
         intervalGroup = findViewById(R.id.interval_group)
         syncHourSpinner = findViewById(R.id.sync_hour_spinner)
 
@@ -81,6 +131,7 @@ class SettingsActivity : AppCompatActivity() {
             passField.text = null
             folderField.text = null
             networkSwitch.isChecked = false
+            updateWifiSwitch()
             intervalGroup.check(R.id.interval_daily)
             syncHourSpinner.setSelection(3)
             formSection.visibility = View.VISIBLE
@@ -141,6 +192,7 @@ class SettingsActivity : AppCompatActivity() {
         passField.setText(entry.password)
         folderField.setText(entry.remoteFolder)
         networkSwitch.isChecked = entry.network == "wifi"
+        updateWifiSwitch()
         intervalGroup.check(
             when (entry.interval) {
                 "hourly" -> R.id.interval_hourly

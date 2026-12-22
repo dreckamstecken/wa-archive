@@ -52,19 +52,35 @@ class MainActivity : AppCompatActivity() {
         }?.let { info ->
             val current = info.progress.getLong(SyncWorker.KEY_PROGRESS_CURRENT, -1)
             val total = info.progress.getLong(SyncWorker.KEY_PROGRESS_TOTAL, -1)
+            // Per-file error text, same as the notification shows.
+            val error = info.progress.getString(SyncWorker.KEY_ERROR_TEXT, "")
             if (total > 0) {
                 progressBar.max = total.toInt()
                 progressBar.progress = current.coerceAtLeast(0).toInt()
                 progressBar.visibility = View.VISIBLE
-                statusView.setText(R.string.status_syncing)
+                if (error.isNotEmpty()) {
+                    statusView.text = error
+                } else {
+                    statusView.setText(R.string.status_syncing)
+                }
             } else {
                 // Scan phase (no total yet) — show indeterminate bar.
                 progressBar.isIndeterminate = true
                 progressBar.visibility = View.VISIBLE
-                statusView.setText(R.string.status_scanning)
+                if (error.isNotEmpty()) {
+                    statusView.text = error
+                } else {
+                    statusView.setText(R.string.status_scanning)
+                }
             }
         } ?: run {
             progressBar.visibility = View.GONE
+            // Show the final summary text, matching the notification.
+            infos.firstOrNull {
+                it.state == WorkInfo.State.SUCCEEDED || it.state == WorkInfo.State.FAILED
+            }?.outputData?.getString(SyncWorker.KEY_FINAL_TEXT)?.let { final ->
+                statusView.text = final
+            }
         }
     }
 
