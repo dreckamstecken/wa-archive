@@ -1,6 +1,7 @@
 package org.dreckamstecken.waarchive
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -87,7 +88,7 @@ class MainActivity : AppCompatActivity() {
         val settingsButton = findViewById<Button>(R.id.settings_button)
 
         TargetRegistry.load(this)
-        scheduleBackgroundSync()
+        scheduleAllTargets(this)
 
         syncButton.setOnClickListener {
             TargetRegistry.load(this)
@@ -104,9 +105,6 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        findViewById<Button>(R.id.logs_button).setOnClickListener {
-            startActivity(Intent(this, LogsActivity::class.java))
-        }
 
         // Keep sync/cancel buttons in sync with the actual worker state,
         // including after the process was restarted mid-sync.
@@ -117,6 +115,66 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val MANUAL_SYNC_NAME = "wa-archive-manual-sync"
+
+        /** Work name of a target's periodic job. */
+        fun syncWorkName(targetId: String) = "wa-archive-sync-$targetId"
+
+        /**
+         * Schedules one periodic sync job per configured target ("hourly",
+         * "daily" at [BackupTarget.syncHour], or "weekly" on Mondays).
+         * Called from MainActivity.onCreate and after target edits so interval
+         * changes take effect immediately.
+         */
+        fun scheduleAllTargets(context: Context) {
+            TargetRegistry.load(context)
+            val workManager = WorkManager.getInstance(context)
+            TargetRegistry.all.forEach { target ->
+                val (period, unit) = when (target.interval) {
+                    "hourly" -> 1L to TimeUnit.HOURS
+                    "weekly" -> 7L to TimeUnit.DAYS
+                    else -> 24L to TimeUnit.HOURS
+                }
+                val request = PeriodicWorkRequestBuilder<SyncWorker>(period, unit)
+                    .setInputData(
+                        Data.Builder()
+                            .putStringArray(SyncWorker.EXTRA_TARGET_IDS, arrayOf(target.id))
+                            .build(),
+                    )
+                    .setConstraints(
+                        androidx.work.Constraints.Builder()
+                            .setRequiredNetworkType(
+                                if (target.network == "wifi") NetworkType.UNMETERED else NetworkType.CONNECTED
+                            )
+                            .setRequiresCharging(false)
+                            .setRequiresBatteryNotLow(false)
+                            .setRequiresDeviceIdle(false)
+                            .build(),
+                    )
+                    .setInitialDelay(initialDelayUntilNextRun(target), TimeUnit.MILLISECONDS)
+                    .build()
+                workManager.enqueueUniquePeriodicWork(
+                    syncWorkName(target.id),
+                    // KEEP: re-launches don't restart an already-running sync.
+                    // SettingsActivity cancels + reschedules after edits.
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request,
+                )
+            }
+        }
+
+        /** Milliseconds until this target's next run: [BackupTarget.syncHour]:00 today, tomorrow, or next Monday (weekly). */
+        private fun initialDelayUntilNextRun(target: org.dreckamstecken.waarchive.target.BackupTarget): Long {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, target.syncHour)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            if (cal.timeInMillis <= System.currentTimeMillis()) {
+                cal.add(if (target.interval == "weekly") java.util.Calendar.WEEK_OF_YEAR else java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+            return cal.timeInMillis - System.currentTimeMillis()
+        }
     }
 
     override fun onDestroy() {
@@ -221,24 +279,6 @@ class MainActivity : AppCompatActivity() {
             // KEEP: a tap while a sync is already running must not cancel the
             // in-flight upload (REPLACE caused mid-upload JobCancellationException).
             ExistingWorkPolicy.KEEP,
-            request,
-        )
-    }
-
-    private fun scheduleBackgroundSync() {
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(12, TimeUnit.HOURS)
-            .setConstraints(
-                androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .setRequiresCharging(false)
-                    .setRequiresBatteryNotLow(false)
-                    .setRequiresDeviceIdle(false)
-                    .build(),
-            )
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "wa-archive-sync",
-            ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
     }

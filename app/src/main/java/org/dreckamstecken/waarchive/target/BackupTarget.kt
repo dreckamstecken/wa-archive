@@ -23,6 +23,12 @@ interface BackupTarget {
     /** "any" or "wifi". When "wifi", the target is skipped while on mobile data. */
     val network: String get() = "any"
 
+    /** "hourly", "daily", or "weekly": interval used by the periodic sync job. */
+    val interval: String get() = "daily"
+
+    /** Hour of day (0-23) when the periodic sync fires for this target. */
+    val syncHour: Int get() = 3
+
     /** True when the target is reachable/configured and can be queued. */
     suspend fun exists(): Boolean
 

@@ -16,8 +16,11 @@ Works on all Android versions; built and tested with GrapheneOS, but no Google s
 - **Chat backup** — encrypted msgstore databases (chat history) are archived alongside the media
 - **Multiple backup targets** *(planned)* — Nextcloud/WebDAV first, then SMB, SFTP, USB and S3
 - **Duplicate detection** — known files are matched by URI and name+size, unchanged media is skipped
-- **Automatic sync** — runs every 12 hours in the background; per-target option to sync only over Wi-Fi
+- **Automatic sync** — per-target schedule (hourly, daily or weekly at a chosen hour) in the background; per-target option to sync only over Wi-Fi
 - **Progress UI** — sync progress shown in the app and as a notification; tap the notification to open the app
+
+> Note: scheduled syncs run through WorkManager, so Android's Doze mode can defer them
+> by minutes or hours on an idle phone. The exact hour is a best-effort hint, not a guarantee.
 
 ## Planned backup targets
 

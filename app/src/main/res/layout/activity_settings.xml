@@ -73,6 +73,44 @@
                 android:paddingTop="8dp"
                 android:text="@string/wifi_only_switch" />
 
+            <RadioGroup
+                android:id="@+id/interval_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/interval_hourly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/interval_hourly" />
+
+                <RadioButton
+                    android:id="@+id/interval_daily"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/interval_daily" />
+
+                <RadioButton
+                    android:id="@+id/interval_weekly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/interval_weekly" />
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/sync_hour_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:text="@string/sync_hour_label" />
+
+            <Spinner
+                android:id="@+id/sync_hour_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
             <EditText
                 android:id="@+id/field_folder"
                 android:layout_width="match_parent"
@@ -122,6 +160,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/add_target" />
+
+        <Button
+            android:id="@+id/logs_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/logs" />
 
     </LinearLayout>
 </ScrollView>

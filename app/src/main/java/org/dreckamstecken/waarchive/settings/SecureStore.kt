@@ -19,6 +19,10 @@ data class TargetEntry(
     val remoteFolder: String,
     /** "any" or "wifi": when "wifi", the target is skipped on mobile data. */
     val network: String,
+    /** "hourly" (runs at [syncHour]), "daily" (at [syncHour]), or "weekly" (Mon, at [syncHour]). */
+    val interval: String,
+    /** Hour of day (0-23) when the periodic sync fires for this target. */
+    val syncHour: Int,
 )
 
 /**
@@ -87,6 +91,8 @@ object SecureStore {
         put("password", password)
         put("remoteFolder", remoteFolder)
         put("network", network)
+        put("interval", interval)
+        put("syncHour", syncHour.toLong())
     }.toString()
 
     private fun String.fromJson(): TargetEntry = JSONObject(this).let { o ->
@@ -99,6 +105,8 @@ object SecureStore {
             password = o.getString("password"),
             remoteFolder = o.optString("remoteFolder", ""),
             network = o.optString("network", "any"),
+            interval = o.optString("interval", "daily"),
+            syncHour = o.optInt("syncHour", 3),
         )
     }
 }

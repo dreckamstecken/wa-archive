@@ -18,6 +18,10 @@ data class WebDavTargetConfig(
     val trustedFingerprint: String? = null,
     /** "any" or "wifi"; wifi-only targets are skipped on mobile data. */
     val network: String = "any",
+    /** "hourly", "daily", or "weekly": interval used by the periodic sync job. */
+    val interval: String = "daily",
+    /** Hour of day (0-23) when the periodic sync fires for this target. */
+    val syncHour: Int = 3,
 )
 
 /** Nextcloud / generic WebDAV backup target. */
@@ -28,6 +32,8 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
     override val remoteFolder: String get() = config.remoteFolder
     override val baseUrl: String get() = config.baseUrl
     override val network: String get() = config.network
+    override val interval: String get() = config.interval
+    override val syncHour: Int get() = config.syncHour
 
     private fun client() = WebDavClient(
         config.baseUrl, config.username, config.password, config.trustedFingerprint

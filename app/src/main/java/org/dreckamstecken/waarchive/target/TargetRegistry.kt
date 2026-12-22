@@ -41,6 +41,8 @@ object TargetRegistry {
                                 context, runCatching { java.net.URI(entry.url).host }.getOrNull() ?: entry.url
                             ),
                             network = entry.network,
+                            interval = entry.interval,
+                            syncHour = entry.syncHour,
                         )
                     )
                 )
