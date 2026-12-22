@@ -24,7 +24,7 @@ object SyncManager {
         context: Context,
         targetIds: Set<String>? = null,
         onStatus: (String) -> Unit = {},
-        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        onProgress: suspend (Int, Int) -> Unit = { _, _ -> },
         onError: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)

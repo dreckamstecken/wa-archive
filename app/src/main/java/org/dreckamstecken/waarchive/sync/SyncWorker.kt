@@ -3,6 +3,7 @@ package org.dreckamstecken.waarchive.sync
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import org.dreckamstecken.waarchive.R
 import org.dreckamstecken.waarchive.util.Logger
 
@@ -28,9 +29,8 @@ class SyncWorker(
                 onProgress = { current, total ->
                     SyncNotifier.update(applicationContext, current, total)
                     // Mirror progress into WorkInfo so an open MainActivity
-                    // can show it in the UI too. progressFuture.set is the
-                    // non-suspend variant (the lambda is not a coroutine).
-                    progressFuture.set(
+                    // can show it in the UI too.
+                    setProgress(
                         workDataOf(
                             KEY_PROGRESS_CURRENT to current.toLong(),
                             KEY_PROGRESS_TOTAL to total.toLong(),
