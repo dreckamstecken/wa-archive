@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
             val current = info.progress.getLong(SyncWorker.KEY_PROGRESS_CURRENT, -1)
             val total = info.progress.getLong(SyncWorker.KEY_PROGRESS_TOTAL, -1)
             // Per-file error text, same as the notification shows.
-            val error = info.progress.getString(SyncWorker.KEY_ERROR_TEXT, "")
+            val error = info.progress.getString(SyncWorker.KEY_ERROR_TEXT).orEmpty()
             if (total > 0) {
                 progressBar.max = total.toInt()
                 progressBar.progress = current.coerceAtLeast(0).toInt()
