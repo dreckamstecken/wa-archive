@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
             val total = info.progress.getLong(SyncWorker.KEY_PROGRESS_TOTAL, -1)
             if (total > 0) {
                 progressBar.max = total.toInt()
-                progressBar.progress = current.coerceAtLeast(0)
+                progressBar.progress = current.coerceAtLeast(0).toInt()
                 progressBar.visibility = View.VISIBLE
                 statusView.setText(R.string.status_syncing)
             } else {
