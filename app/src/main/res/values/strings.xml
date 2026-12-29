@@ -10,7 +10,6 @@
     <string name="settings">Settings</string>
     <string name="sync_channel_name">Sync</string>
     <string name="sync_progress">Uploading %1$d of %2$d…</string>
-    <string name="sync_worker_done">Sync finished (%1$d new files)</string>
     <string name="trust_cert_title">Trust certificate?</string>
     <string name="trust_cert_message">Unknown certificate for %1$s.\n\nFingerprint:\n%2$s\n\nTrust it and sync anyway?</string>
     <string name="trust_cert_yes">Trust &amp; sync</string>
@@ -36,6 +35,7 @@
     <string name="no_targets">No backup targets yet. Add one to get started.</string>
     <string name="no_targets_selected">No target selected. Tick at least one.</string>
     <string name="status_no_targets">No backup target registered</string>
+    <string name="status_nothing_new">Nothing to upload — all files are already on the server.</string>
     <string name="status_uploading">Uploading %1$d/%2$d: %3$s…</string>
     <string name="status_done">Done. %1$d found, %2$d uploaded.</string>
     <string name="status_done_with_errors">Done. %1$d found, %2$d uploaded, %3$d failed — last error: %4$s</string>

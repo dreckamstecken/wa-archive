@@ -34,7 +34,7 @@ class SyncWorker(
         // MainActivity can show the same text the notification shows.
         var lastError: String? = null
         return try {
-            val count = SyncManager.sync(
+            val result = SyncManager.sync(
                 applicationContext,
                 targetIds,
                 onProgress = { current, total ->
@@ -63,8 +63,18 @@ class SyncWorker(
                     }
                 },
             )
-            Logger.log("sync", "Worker finished, uploaded $count files")
-            val doneText = applicationContext.getString(R.string.sync_worker_done, count)
+            Logger.log("sync", "Worker finished, uploaded ${result.uploaded} files")
+            val doneText = result.note ?: when {
+                result.failed > 0 ->
+                    applicationContext.getString(
+                        R.string.status_done_with_errors,
+                        result.found, result.uploaded, result.failed, result.lastError,
+                    )
+                result.uploaded > 0 ->
+                    applicationContext.getString(R.string.status_done, result.found, result.uploaded)
+                else ->
+                    applicationContext.getString(R.string.status_nothing_new)
+            }
             SyncNotifier.finish(applicationContext, doneText)
             Result.success(workDataOf(KEY_FINAL_TEXT to doneText))
         } catch (e: Exception) {

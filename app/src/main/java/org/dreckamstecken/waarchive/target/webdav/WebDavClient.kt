@@ -212,6 +212,40 @@ class WebDavClient(
         }
     }
 
+    /**
+     * List every file recursively (Depth: infinity) as relative path → size in
+     * bytes (-1 when the server reports no size). Used to compare against the
+     * local MediaStore before uploading, so existing server files are skipped.
+     */
+    suspend fun listAll(path: String): Map<String, Long> = withContext(Dispatchers.IO) {
+        client.newCall(request(path, "PROPFIND", depth = "infinity")).execute().use { resp ->
+            if (resp.code !in 200..299) return@withContext emptyMap()
+            parseFiles(resp.body?.string().orEmpty(), path)
+        }
+    }
+
+    /** Very small multistatus parser: files only (collections skipped), with sizes. */
+    private fun parseFiles(xml: String, requestedPath: String): Map<String, Long> {
+        val base = baseUrl.trimEnd('/') + "/"
+        val self = requestedPath.trim('/')
+        return Regex("<d:response>(.*?)</d:response>", setOf(RegexOption.DOT_MATCHES_ALL))
+            .findAll(xml)
+            .mapNotNull { match ->
+                val block = match.groupValues[1]
+                if (block.contains("<d:collection")) return@mapNotNull null
+                val href = Regex("<d:href>(.*?)</d:href>", setOf(RegexOption.DOT_MATCHES_ALL))
+                    .find(block)?.groupValues?.get(1) ?: return@mapNotNull null
+                val size = Regex("<d:getcontentlength>(\\d+)</d:getcontentlength>")
+                    .find(block)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+                val decoded = java.net.URLDecoder.decode(href, "UTF-8")
+                if (!decoded.startsWith(base)) return@mapNotNull null
+                val relative = decoded.removePrefix(base).trim('/')
+                if (relative.isEmpty() || relative == self) return@mapNotNull null
+                relative to size
+            }
+            .toMap()
+    }
+
     /** Very small href parser for PROPFIND multistatus responses. */
     private fun parseHrefs(xml: String, requestedPath: String): List<String> {
         val hrefs = Regex("<d:href>(.*?)</d:href>", setOf(RegexOption.DOT_MATCHES_ALL))

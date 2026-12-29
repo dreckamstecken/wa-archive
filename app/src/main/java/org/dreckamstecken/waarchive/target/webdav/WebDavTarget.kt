@@ -52,6 +52,9 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
     override suspend fun listRemote(remotePath: String): List<String> =
         client().list(remotePath.ifEmpty { "" })
 
+    override suspend fun remoteListing(): Map<String, Long> =
+        runCatching { client().listAll("") }.getOrDefault(emptyMap())
+
     override suspend fun freeSpaceBytes(): Long {
         // Nextcloud exposes quota via PROPFIND; generic WebDAV usually does not.
         return -1L

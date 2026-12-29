@@ -61,7 +61,8 @@ class MainActivity : AppCompatActivity() {
                 if (error.isNotEmpty()) {
                     statusView.text = error
                 } else {
-                    statusView.setText(R.string.status_syncing)
+                    // Numeric progress, same numbers as the notification.
+                    statusView.text = getString(R.string.sync_progress, current.toInt(), total.toInt())
                 }
             } else {
                 // Scan phase (no total yet) — show indeterminate bar.

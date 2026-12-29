@@ -20,13 +20,23 @@ import org.dreckamstecken.waarchive.util.Logger
  */
 object SyncManager {
 
+    /** Outcome of one sync run; the UI/notification build their text from it. */
+    data class SyncResult(
+        val found: Int,
+        val uploaded: Int,
+        val failed: Int,
+        val lastError: String,
+        /** Pre-baked status text overriding the summary (no targets / nothing new). */
+        val note: String? = null,
+    )
+
     suspend fun sync(
         context: Context,
         targetIds: Set<String>? = null,
         onStatus: (String) -> Unit = {},
         onProgress: suspend (Int, Int) -> Unit = { _, _ -> },
         onError: (String) -> Unit = {},
-    ): Int = withContext(Dispatchers.IO) {
+    ): SyncResult = withContext(Dispatchers.IO) {
         TargetRegistry.load(context)
         val db = AppDatabase.get(context).archivedFileDao()
         // Per-target network constraint: "wifi" targets are skipped while
@@ -37,38 +47,75 @@ object SyncManager {
             .filter { target -> target.network != "wifi" || wifiAvailable }
         if (targets.isEmpty()) {
             onStatus(context.getString(R.string.status_no_targets))
-            return@withContext 0
+            return@withContext SyncResult(0, 0, 0, "", context.getString(R.string.status_no_targets))
         }
 
+        // Phase 1: local scan.
         onStatus(context.getString(R.string.status_scanning))
         val items = MediaScanner.scanWhatsApp(context)
         Logger.log("sync", "Scan found ${items.size} media items")
 
+        // Phase 2: one PROPFIND per target so files already on the server are
+        // skipped before any upload starts (fixes double transfers after
+        // reinstalls or DB loss).
+        val remoteListings = targets.associate { it.id to it.remoteListing() }
+        Logger.log("sync", "Server listings: " + remoteListings.mapValues { it.value.size })
+
+        // Phase 3: diff local vs server vs local DB — what actually needs uploading?
+        val pending = mutableListOf<Pair<MediaItem, List<BackupTarget>>>()
+        for (item in items) {
+            val toUpload = targets.filter { target ->
+                val serverSize = remoteListings[target.id]?.get(remotePathFor(target, item))
+                // Upload when the file is missing remotely or its size differs.
+                serverSize == null || serverSize <= 0L || serverSize != item.sizeBytes
+            }
+            if (toUpload.isEmpty()) {
+                // Already on the server — record it locally so the next sync's
+                // dedupe is a cheap DB lookup.
+                val known = db.find(item.uri) ?: db.findBySignature(item.displayName, item.sizeBytes)
+                if (known == null) {
+                    db.upsert(
+                        ArchivedFile(
+                            contentUri = item.uri,
+                            displayName = item.displayName,
+                            mediaType = item.mediaType,
+                            sizeBytes = item.sizeBytes,
+                            lastModified = item.lastModified,
+                            remotePaths = targets.associate { it.id to remotePathFor(it, item) },
+                        )
+                    )
+                }
+                continue
+            }
+            pending += item to toUpload
+        }
+        Logger.log("sync", "Pending uploads: ${pending.size} of ${items.size}")
+        if (pending.isEmpty()) {
+            val nothingNew = context.getString(R.string.status_nothing_new)
+            onStatus(nothingNew)
+            return@withContext SyncResult(items.size, 0, 0, "", nothingNew)
+        }
+
+        // Phase 4: upload only what the diff marked as new/changed. Progress
+        // counts run over the pending items, not the full scan.
         var uploaded = 0
         var failed = 0
         var lastError = ""
-        for ((index, item) in items.withIndex()) {
-            // MediaStore URIs are not stable across reboots/rescans, so fall
-            // back to matching name+size to avoid re-uploading known files.
-            val known = db.find(item.uri) ?: db.findBySignature(item.displayName, item.sizeBytes)
-            val registeredIds = targets.map { it.id }.toSet()
-            if (known != null && known.sizeBytes == item.sizeBytes &&
-                known.remotePaths.keys.containsAll(registeredIds)
-            ) continue
-
+        for ((index, entry) in pending.withIndex()) {
+            val (item, toUpload) = entry
             currentCoroutineContext().ensureActive()
-            onProgress(index + 1, items.size)
+            onProgress(index + 1, pending.size)
             onStatus(
                 context.getString(
                     R.string.status_uploading,
                     index + 1,
-                    items.size,
+                    pending.size,
                     item.displayName,
                 )
             )
             val remotePaths = mutableMapOf<String, String>()
             var itemError = ""
-            for (target in targets) {
+            for (target in toUpload) {
                 val remotePath = remotePathFor(target, item)
                 retryUpload {
                     context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
@@ -94,7 +141,7 @@ object SyncManager {
                 )
                 uploaded++
             }
-            if (remotePaths.size < targets.size) {
+            if (remotePaths.size < toUpload.size) {
                 failed++
                 lastError = itemError.ifEmpty { lastError }
                 // Surface the error right away instead of only in the final
@@ -102,13 +149,7 @@ object SyncManager {
                 onError(itemError.ifEmpty { context.getString(R.string.status_syncing) })
             }
         }
-        val summary = if (failed > 0) {
-            context.getString(R.string.status_done_with_errors, items.size, uploaded, failed, lastError)
-        } else {
-            context.getString(R.string.status_done, items.size, uploaded)
-        }
-        onStatus(summary)
-        uploaded
+        SyncResult(items.size, uploaded, failed, lastError)
     }
 
     /** Remote layout: <remoteFolder>/<type>/<sanitised name>; folder defaults to the target name. */

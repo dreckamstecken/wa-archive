@@ -41,6 +41,12 @@ interface BackupTarget {
     /** List remote entries under [remotePath]; names are relative to [remotePath]. */
     suspend fun listRemote(remotePath: String): List<String>
 
+    /**
+     * Every file on this target, recursively: relative path → size in bytes
+     * (-1 when unknown). Used to diff against local files before uploading.
+     */
+    suspend fun remoteListing(): Map<String, Long>
+
     /** Available space in bytes, or -1 when unknown. */
     suspend fun freeSpaceBytes(): Long
 }
