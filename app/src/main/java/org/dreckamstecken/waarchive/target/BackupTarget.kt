@@ -29,6 +29,12 @@ interface BackupTarget {
     /** Hour of day (0-23) when the periodic sync fires for this target. */
     val syncHour: Int get() = 3
 
+    /**
+     * How many *old* (dated) chat-DB backups to keep on this target after a
+     * sync. The current `msgstore.db.crypt*` backup is always kept. 1..10.
+     */
+    val retention: Int get() = 3
+
     /** True when the target is reachable/configured and can be queued. */
     suspend fun exists(): Boolean
 
@@ -40,6 +46,9 @@ interface BackupTarget {
 
     /** List remote entries under [remotePath]; names are relative to [remotePath]. */
     suspend fun listRemote(remotePath: String): List<String>
+
+    /** Delete a remote file (no-op when missing). Used by chat-backup retention. */
+    suspend fun delete(remotePath: String)
 
     /**
      * Every file on this target, recursively: relative path → size in bytes

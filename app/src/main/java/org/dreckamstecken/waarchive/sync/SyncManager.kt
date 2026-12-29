@@ -90,6 +90,26 @@ object SyncManager {
             pending += item to toUpload
         }
         Logger.log("sync", "Pending uploads: ${pending.size} of ${items.size}")
+
+        // Retention: keep only the newest N *dated* chat-DB backups on each
+        // target and delete older ones server-side. Runs on every sync (also
+        // when nothing new is pending, e.g. after the user lowered retention).
+        // The current `msgstore.db.crypt*` (no date) is never pruned.
+        for (target in targets) {
+            val keep = target.retention.coerceAtLeast(1)
+            val dated = remoteListings[target.id].orEmpty().keys
+                .mapNotNull { path ->
+                    DATED_BACKUP_REGEX.find(path.substringAfterLast('/'))
+                        ?.let { path to it.groupValues[1] }
+                }
+                .sortedByDescending { it.second }
+            val stale = dated.drop(keep)
+            if (stale.isNotEmpty()) {
+                Logger.log("sync", "Retention (${target.name}): pruning ${stale.size} old chat backup(s)")
+                stale.forEach { (path, _) -> runCatching { target.delete(path) } }
+            }
+        }
+
         if (pending.isEmpty()) {
             val nothingNew = context.getString(R.string.status_nothing_new)
             onStatus(nothingNew)
@@ -149,8 +169,12 @@ object SyncManager {
                 onError(itemError.ifEmpty { context.getString(R.string.status_syncing) })
             }
         }
+
         SyncResult(items.size, uploaded, failed, lastError)
     }
+
+    /** Matches dated chat-DB backup names like `msgstore-2026-05-04.1.db.crypt14`. */
+    private val DATED_BACKUP_REGEX = Regex("""msgstore-(\d{4}-\d{2}-\d{2})\.\d+\.db\.crypt\d+""")
 
     /** Remote layout: <remoteFolder>/<type>/<sanitised name>; folder defaults to the target name. */
     private fun remotePathFor(target: BackupTarget, item: MediaItem): String {

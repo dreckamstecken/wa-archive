@@ -20,6 +20,8 @@
     <string name="interval_daily">Daily (at selected hour)</string>
     <string name="interval_weekly">Weekly (Monday, at selected hour)</string>
     <string name="sync_hour_label">Sync hour</string>
+    <string name="retention_label">Old chat-DB backups to keep</string>
+    <string name="all_files_rationale">All-files access is needed to read the WhatsApp chat backups (.crypt14).</string>
     <string name="targets_title">Backup targets</string>
     <string name="add_target">Add target</string>
     <string name="target_name_hint">Name (e.g. Nextcloud)</string>

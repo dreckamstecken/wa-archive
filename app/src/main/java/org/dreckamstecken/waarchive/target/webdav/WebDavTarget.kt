@@ -22,6 +22,8 @@ data class WebDavTargetConfig(
     val interval: String = "daily",
     /** Hour of day (0-23) when the periodic sync fires for this target. */
     val syncHour: Int = 3,
+    /** Old (dated) chat-DB backups to keep on this target. 1..10. */
+    val retention: Int = 3,
 )
 
 /** Nextcloud / generic WebDAV backup target. */
@@ -34,6 +36,7 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
     override val network: String get() = config.network
     override val interval: String get() = config.interval
     override val syncHour: Int get() = config.syncHour
+    override val retention: Int get() = config.retention
 
     private fun client() = WebDavClient(
         config.baseUrl, config.username, config.password, config.trustedFingerprint
@@ -51,6 +54,10 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
 
     override suspend fun listRemote(remotePath: String): List<String> =
         client().list(remotePath.ifEmpty { "" })
+
+    override suspend fun delete(remotePath: String) {
+        client().delete(remotePath)
+    }
 
     override suspend fun remoteListing(): Map<String, Long> =
         runCatching { client().listAll("") }.getOrDefault(emptyMap())

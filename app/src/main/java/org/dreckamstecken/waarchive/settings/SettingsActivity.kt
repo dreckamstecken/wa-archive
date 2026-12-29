@@ -40,6 +40,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var networkSwitch: Switch
     private lateinit var intervalGroup: RadioGroup
     private lateinit var syncHourSpinner: Spinner
+    private lateinit var retentionSpinner: Spinner
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyLabel: TextView
 
@@ -109,6 +110,13 @@ class SettingsActivity : AppCompatActivity() {
         spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         syncHourSpinner.adapter = spinnerAdapter
 
+        // How many old (dated) chat-DB backups to keep: 1..10.
+        val retentionOptions = (1..10).map { it.toString() }
+        val retentionAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, retentionOptions)
+        retentionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        retentionSpinner = findViewById(R.id.retention_spinner)
+        retentionSpinner.adapter = retentionAdapter
+
         listContainer = findViewById(R.id.target_list)
         emptyLabel = findViewById(R.id.empty_targets)
 
@@ -134,6 +142,7 @@ class SettingsActivity : AppCompatActivity() {
             updateWifiSwitch()
             intervalGroup.check(R.id.interval_daily)
             syncHourSpinner.setSelection(3)
+            retentionSpinner.setSelection(2) // default: keep 3 old backups
             formSection.visibility = View.VISIBLE
         }
         findViewById<Button>(R.id.cancel_button).setOnClickListener {
@@ -201,6 +210,7 @@ class SettingsActivity : AppCompatActivity() {
             },
         )
         syncHourSpinner.setSelection(entry.syncHour.coerceIn(0, 23))
+        retentionSpinner.setSelection((entry.retention - 1).coerceIn(0, 9))
         formSection.visibility = View.VISIBLE
     }
 
@@ -224,6 +234,7 @@ class SettingsActivity : AppCompatActivity() {
             network = if (networkSwitch.isChecked) "wifi" else "any",
             interval = interval,
             syncHour = syncHourSpinner.selectedItemPosition.coerceIn(0, 23),
+            retention = retentionSpinner.selectedItemPosition.coerceIn(0, 9) + 1,
         )
         SecureStore.save(this, entry)
         TargetRegistry.load(this)

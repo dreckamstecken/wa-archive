@@ -23,6 +23,9 @@ data class TargetEntry(
     val interval: String,
     /** Hour of day (0-23) when the periodic sync fires for this target. */
     val syncHour: Int,
+    /** How many *old* (dated) chat-DB backups to keep on the target. The
+     *  current `msgstore.db.crypt*` backup is always kept. Range 1..10. */
+    val retention: Int,
 )
 
 /**
@@ -93,6 +96,7 @@ object SecureStore {
         put("network", network)
         put("interval", interval)
         put("syncHour", syncHour.toLong())
+        put("retention", retention.toLong())
     }.toString()
 
     private fun String.fromJson(): TargetEntry = JSONObject(this).let { o ->
@@ -107,6 +111,7 @@ object SecureStore {
             network = o.optString("network", "any"),
             interval = o.optString("interval", "daily"),
             syncHour = o.optInt("syncHour", 3),
+            retention = o.optInt("retention", 3).coerceIn(1, 10),
         )
     }
 }

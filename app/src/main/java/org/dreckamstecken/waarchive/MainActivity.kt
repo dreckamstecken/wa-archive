@@ -4,8 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
@@ -40,7 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var syncButton: Button
     private lateinit var cancelButton: Button
-    private var pendingTargets: Set<String>? = null
+    /** Action to run once all required permissions are granted. */
+    private var pendingAction: (() -> Unit)? = null
     private val stateObserver = Observer<List<WorkInfo>> { infos ->
         val running = infos.any {
             it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED
@@ -88,10 +92,17 @@ class MainActivity : AppCompatActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             if (grants.values.any { it }) {
-                pendingTargets?.let { runSync(it) }
+                requestAccess()
             } else {
                 setStatus(R.string.permission_rationale)
             }
+        }
+
+    /** Returns from the "all files access" settings screen. */
+    private val allFilesLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (hasAllFilesAccess()) pendingAction?.invoke()
+            else setStatus(R.string.all_files_rationale)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -212,11 +223,9 @@ class MainActivity : AppCompatActivity() {
                 val selected = targets.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
                 if (selected.isEmpty()) {
                     setStatus(R.string.no_targets_selected)
-                } else if (hasMediaPermission()) {
-                    runSync(selected)
                 } else {
-                    pendingTargets = selected
-                    permissionLauncher.launch(requiredPermissions())
+                    pendingAction = { runSync(selected) }
+                    requestAccess()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -310,6 +319,28 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true // READ_EXTERNAL_STORAGE granted via manifest for ≤32; prompt covers it
         return requiredPermissions().all {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /**
+     * "All files access" (API 30+) — needed to read the `.crypt14` chat-DB
+     * backups, which MediaStore does not index. Pre-R devices are covered by
+     * READ_EXTERNAL_STORAGE.
+     */
+    private fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+    /** Runs [pendingAction] once both media and all-files access are granted. */
+    private fun requestAccess() {
+        when {
+            hasMediaPermission() && hasAllFilesAccess() -> pendingAction?.invoke()
+            !hasMediaPermission() -> permissionLauncher.launch(requiredPermissions())
+            else -> allFilesLauncher.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                )
+            )
         }
     }
 

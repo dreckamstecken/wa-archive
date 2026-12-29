@@ -43,6 +43,7 @@ object TargetRegistry {
                             network = entry.network,
                             interval = entry.interval,
                             syncHour = entry.syncHour,
+                            retention = entry.retention.coerceIn(1, 10),
                         )
                     )
                 )
