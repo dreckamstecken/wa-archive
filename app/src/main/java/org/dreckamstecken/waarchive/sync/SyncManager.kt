@@ -2,9 +2,14 @@ package org.dreckamstecken.waarchive.sync
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.dreckamstecken.waarchive.R
 import org.dreckamstecken.waarchive.data.AppDatabase
@@ -19,6 +24,14 @@ import org.dreckamstecken.waarchive.util.Logger
  * paths so re-syncs stay cheap.
  */
 object SyncManager {
+
+    /**
+     * How many files upload at the same time. Per-file round trips (TLS
+     * session reuse, MKCOL, PUT headers) dominate wall time on LAN Wi-Fi,
+     * so a handful of parallel uploads uses the connection far better
+     * than strictly sequential ones.
+     */
+    private const val UPLOAD_CONCURRENCY = 4
 
     /** Outcome of one sync run; the UI/notification build their text from it. */
     data class SyncResult(
@@ -117,60 +130,71 @@ object SyncManager {
         }
 
         // Phase 4: upload only what the diff marked as new/changed. Progress
-        // counts run over the pending items, not the full scan.
-        var uploaded = 0
-        var failed = 0
-        var lastError = ""
-        for ((index, entry) in pending.withIndex()) {
-            val (item, toUpload) = entry
-            currentCoroutineContext().ensureActive()
-            onProgress(index + 1, pending.size)
-            onStatus(
-                context.getString(
-                    R.string.status_uploading,
-                    index + 1,
-                    pending.size,
-                    item.displayName,
-                )
-            )
-            val remotePaths = mutableMapOf<String, String>()
-            var itemError = ""
-            for (target in toUpload) {
-                val remotePath = remotePathFor(target, item)
-                retryUpload {
-                    context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
-                        target.upload(remotePath, item.sizeBytes) { input }
-                    }
-                }.onSuccess { remotePaths[target.id] = remotePath }
-                    .onFailure {
-                        Logger.log("sync", "Upload failed (${target.name} → $remotePath): ${it.javaClass.simpleName}: ${it.message}")
-                        itemError = "${target.name}: ${it.message ?: it.javaClass.simpleName}"
-                    }
-            }
+        // counts run over the pending items, not the full scan. Items upload
+        // with bounded concurrency (see [UPLOAD_CONCURRENCY]); counters are
+        // therefore atomic, not plain vars.
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+        val uploaded = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        val lastError = java.util.concurrent.atomic.AtomicReference("")
+        val uploadSlots = Semaphore(UPLOAD_CONCURRENCY)
+        coroutineScope {
+            pending.map { entry ->
+                async {
+                    val (item, toUpload) = entry
+                    currentCoroutineContext().ensureActive()
+                    uploadSlots.withPermit {
+                        val index = done.incrementAndGet()
+                        onProgress(index, pending.size)
+                        onStatus(
+                            context.getString(
+                                R.string.status_uploading,
+                                index,
+                                pending.size,
+                                item.displayName,
+                            )
+                        )
+                        val remotePaths = mutableMapOf<String, String>()
+                        var itemError = ""
+                        for (target in toUpload) {
+                            val remotePath = remotePathFor(target, item)
+                            retryUpload {
+                                context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
+                                    target.upload(remotePath, item.sizeBytes) { input }
+                                }
+                            }.onSuccess { remotePaths[target.id] = remotePath }
+                                .onFailure {
+                                    Logger.log("sync", "Upload failed (${target.name} → $remotePath): ${it.javaClass.simpleName}: ${it.message}")
+                                    itemError = "${target.name}: ${it.message ?: it.javaClass.simpleName}"
+                                }
+                        }
 
-            if (remotePaths.isNotEmpty()) {
-                db.upsert(
-                    ArchivedFile(
-                        contentUri = item.uri,
-                        displayName = item.displayName,
-                        mediaType = item.mediaType,
-                        sizeBytes = item.sizeBytes,
-                        lastModified = item.lastModified,
-                        remotePaths = remotePaths,
-                    )
-                )
-                uploaded++
-            }
-            if (remotePaths.size < toUpload.size) {
-                failed++
-                lastError = itemError.ifEmpty { lastError }
-                // Surface the error right away instead of only in the final
-                // summary, so failures are visible while the sync continues.
-                onError(itemError.ifEmpty { context.getString(R.string.status_syncing) })
-            }
+                        if (remotePaths.isNotEmpty()) {
+                            db.upsert(
+                                ArchivedFile(
+                                    contentUri = item.uri,
+                                    displayName = item.displayName,
+                                    mediaType = item.mediaType,
+                                    sizeBytes = item.sizeBytes,
+                                    lastModified = item.lastModified,
+                                    remotePaths = remotePaths,
+                                )
+                            )
+                            uploaded.incrementAndGet()
+                        }
+                        if (remotePaths.size < toUpload.size) {
+                            failed.incrementAndGet()
+                            lastError.set(itemError.ifEmpty { lastError.get() })
+                            // Surface the error right away instead of only in the final
+                            // summary, so failures are visible while the sync continues.
+                            onError(itemError.ifEmpty { context.getString(R.string.status_syncing) })
+                        }
+                    }
+                }
+            }.awaitAll()
         }
 
-        SyncResult(items.size, uploaded, failed, lastError)
+        SyncResult(items.size, uploaded.get(), failed.get(), lastError.get())
     }
 
     /** Matches dated chat-DB backup names like `msgstore-2026-05-04.1.db.crypt14`. */

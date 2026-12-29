@@ -38,29 +38,34 @@ class WebDavTarget(private val config: WebDavTargetConfig) : BackupTarget {
     override val syncHour: Int get() = config.syncHour
     override val retention: Int get() = config.retention
 
-    private fun client() = WebDavClient(
-        config.baseUrl, config.username, config.password, config.trustedFingerprint
-    )
+    /**
+     * One client per target, reused across all calls: OkHttp keeps the
+     * connection (and its TLS session) in its pool, so the 5000-file upload
+     * doesn't pay DNS + TCP + TLS handshake for every single file.
+     */
+    private val client: WebDavClient by lazy {
+        WebDavClient(config.baseUrl, config.username, config.password, config.trustedFingerprint)
+    }
 
-    override suspend fun exists(): Boolean = runCatching { client().exists("") }.getOrDefault(false)
+    override suspend fun exists(): Boolean = runCatching { client.exists("") }.getOrDefault(false)
 
     override suspend fun upload(remotePath: String, bytes: Long, open: () -> InputStream) {
-        client().put(remotePath, bytes, open)
+        client.put(remotePath, bytes, open)
     }
 
     override suspend fun download(remotePath: String, out: OutputStream) {
-        client().get(remotePath, out)
+        client.get(remotePath, out)
     }
 
     override suspend fun listRemote(remotePath: String): List<String> =
-        client().list(remotePath.ifEmpty { "" })
+        client.list(remotePath.ifEmpty { "" })
 
     override suspend fun delete(remotePath: String) {
-        client().delete(remotePath)
+        client.delete(remotePath)
     }
 
     override suspend fun remoteListing(): Map<String, Long> =
-        runCatching { client().listAll("") }.getOrDefault(emptyMap())
+        runCatching { client.listAll("") }.getOrDefault(emptyMap())
 
     override suspend fun freeSpaceBytes(): Long {
         // Nextcloud exposes quota via PROPFIND; generic WebDAV usually does not.

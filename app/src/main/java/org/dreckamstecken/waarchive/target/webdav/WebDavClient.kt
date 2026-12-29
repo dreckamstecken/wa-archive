@@ -35,6 +35,16 @@ class WebDavClient(
 
     private val trustManager: X509TrustManager = buildTrustManager()
 
+    /**
+     * Memoised DNS results. The phone's resolver fails for the target host,
+     * so without caching every new connection would pay the same failed
+     * lookup again; with it, repeat lookups are free.
+     */
+    private val dnsCache = java.util.concurrent.ConcurrentHashMap<String, List<InetAddress>>()
+
+    /** Directories already created/confirmed, so PUTs skip redundant MKCOLs. */
+    private val knownDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(java.time.Duration.ofSeconds(30))
         .readTimeout(java.time.Duration.ofSeconds(60))
@@ -44,7 +54,7 @@ class WebDavClient(
         // because the TOFU fingerprint pins the server identity anyway.
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =
-                resolveWithFallback(hostname)
+                dnsCache.getOrPut(hostname) { resolveWithFallback(hostname) }
         })
         .sslSocketFactory(
             SSLContext.getInstance("TLS").apply {
@@ -266,6 +276,9 @@ class WebDavClient(
         var current = ""
         for (segment in segments) {
             current += "/$segment"
+            // Skip segments we already created (or found) in an earlier call —
+            // otherwise every file pays 2-3 extra MKCOL round trips.
+            if (!knownDirs.add(current)) continue
             client.newCall(request(current, "MKCOL")).execute().use {
                 // 201 created, 405 already exists — both fine
             }
