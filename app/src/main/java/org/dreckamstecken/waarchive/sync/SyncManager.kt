@@ -85,11 +85,12 @@ object SyncManager {
             if (toUpload.isEmpty()) {
                 // Already on the server — record it locally so the next sync's
                 // dedupe is a cheap DB lookup.
-                val known = db.find(item.uri) ?: db.findBySignature(item.displayName, item.sizeBytes)
+                val known = db.find(item.file.absolutePath)
+                    ?: db.findBySignature(item.displayName, item.sizeBytes)
                 if (known == null) {
                     db.upsert(
                         ArchivedFile(
-                            contentUri = item.uri,
+                            contentUri = item.file.absolutePath,
                             displayName = item.displayName,
                             mediaType = item.mediaType,
                             sizeBytes = item.sizeBytes,
@@ -159,7 +160,7 @@ object SyncManager {
                         for (target in toUpload) {
                             val remotePath = remotePathFor(target, item)
                             retryUpload {
-                                context.contentResolver.openInputStream(uriOf(item.uri))?.use { input ->
+                                item.file.inputStream().use { input ->
                                     target.upload(remotePath, item.sizeBytes) { input }
                                 }
                             }.onSuccess { remotePaths[target.id] = remotePath }
@@ -172,7 +173,7 @@ object SyncManager {
                         if (remotePaths.isNotEmpty()) {
                             db.upsert(
                                 ArchivedFile(
-                                    contentUri = item.uri,
+                                    contentUri = item.file.absolutePath,
                                     displayName = item.displayName,
                                     mediaType = item.mediaType,
                                     sizeBytes = item.sizeBytes,
@@ -210,8 +211,6 @@ object SyncManager {
             .ifEmpty { "unnamed" }
         return "$folder/${item.mediaType}/$safeName"
     }
-
-    private fun uriOf(uri: String) = android.net.Uri.parse(uri)
 
     private fun isWifiConnected(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
