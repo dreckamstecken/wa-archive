@@ -63,7 +63,12 @@ class SyncWorker(
                     }
                 },
             )
-            Logger.log("sync", "Worker finished, uploaded ${result.uploaded} files")
+            Logger.log(
+                "sync",
+                "Worker finished: ${result.found} scanned, ${result.uploaded} uploaded, " +
+                    "${result.failed} failed" +
+                    if (result.lastError.isNotEmpty()) " (last error: ${result.lastError})" else "",
+            )
             val doneText = result.note ?: when {
                 result.failed > 0 ->
                     applicationContext.getString(

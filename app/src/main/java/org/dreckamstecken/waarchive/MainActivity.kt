@@ -170,9 +170,15 @@ class MainActivity : AppCompatActivity() {
                     )
                     .setConstraints(
                         androidx.work.Constraints.Builder()
-                            .setRequiredNetworkType(
-                                if (target.network == "wifi") NetworkType.UNMETERED else NetworkType.CONNECTED
-                            )
+                            // CONNECTED, not UNMETERED: a Wi-Fi flap (or a
+                            // network entering "validating" state) used to
+                            // cancel a running periodic worker mid-run, and
+                            // Result.retry()'s growing backoff then stretched
+                            // the gaps between runs to hours. Wi-Fi-only
+                            // targets are filtered inside SyncManager instead
+                            // (see isWifiConnected), so this stays network-
+                            // type agnostic on purpose.
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
                             .setRequiresCharging(false)
                             .setRequiresBatteryNotLow(false)
                             .setRequiresDeviceIdle(false)

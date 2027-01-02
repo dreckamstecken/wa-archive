@@ -78,9 +78,21 @@ object SyncManager {
         val pending = mutableListOf<Pair<MediaItem, List<BackupTarget>>>()
         for (item in items) {
             val toUpload = targets.filter { target ->
-                val serverSize = remoteListings[target.id]?.get(remotePathFor(target, item))
-                // Upload when the file is missing remotely or its size differs.
-                serverSize == null || serverSize <= 0L || serverSize != item.sizeBytes
+                val remotePath = remotePathFor(target, item)
+                val serverSize = remoteListings[target.id]?.get(remotePath)
+                if (serverSize != null && serverSize > 0L && serverSize == item.sizeBytes) {
+                    false // confirmed on the server with a matching size
+                } else {
+                    // Not (visibly) on the server — trust the local DB when
+                    // it records this file as already uploaded. Keeps a
+                    // cancelled run resumable even when the PROPFIND listing
+                    // came back empty or failed.
+                    val known = db.find(item.file.absolutePath)
+                        ?: db.findBySignature(item.displayName, item.sizeBytes)
+                    known == null ||
+                        known.sizeBytes != item.sizeBytes ||
+                        known.remotePaths[target.id] != remotePath
+                }
             }
             if (toUpload.isEmpty()) {
                 // Already on the server — record it locally so the next sync's

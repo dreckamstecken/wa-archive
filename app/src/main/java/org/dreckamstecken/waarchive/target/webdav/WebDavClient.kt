@@ -237,6 +237,7 @@ class WebDavClient(
     /** Very small multistatus parser: files only (collections skipped), with sizes. */
     private fun parseFiles(xml: String, requestedPath: String): Map<String, Long> {
         val base = baseUrl.trimEnd('/') + "/"
+        val basePath = java.net.URI(baseUrl).path.trim('/')
         val self = requestedPath.trim('/')
         return Regex("<d:response>(.*?)</d:response>", setOf(RegexOption.DOT_MATCHES_ALL))
             .findAll(xml)
@@ -248,8 +249,7 @@ class WebDavClient(
                 val size = Regex("<d:getcontentlength>(\\d+)</d:getcontentlength>")
                     .find(block)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
                 val decoded = java.net.URLDecoder.decode(href, "UTF-8")
-                if (!decoded.startsWith(base)) return@mapNotNull null
-                val relative = decoded.removePrefix(base).trim('/')
+                val relative = relativeFromHref(decoded, base, basePath) ?: return@mapNotNull null
                 if (relative.isEmpty() || relative == self) return@mapNotNull null
                 relative to size
             }
@@ -258,16 +258,34 @@ class WebDavClient(
 
     /** Very small href parser for PROPFIND multistatus responses. */
     private fun parseHrefs(xml: String, requestedPath: String): List<String> {
-        val hrefs = Regex("<d:href>(.*?)</d:href>", setOf(RegexOption.DOT_MATCHES_ALL))
-            .findAll(xml).map { it.groupValues[1] }.toList()
         val base = baseUrl.trimEnd('/') + "/"
+        val basePath = java.net.URI(baseUrl).path.trim('/')
         val self = requestedPath.trim('/')
-        return hrefs
-            .map { java.net.URLDecoder.decode(it, "UTF-8") }
-            .filter { it.startsWith(base) }
-            .map { it.removePrefix(base).trim('/') }
+        return Regex("<d:href>(.*?)</d:href>", setOf(RegexOption.DOT_MATCHES_ALL))
+            .findAll(xml)
+            .map { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+            .mapNotNull { relativeFromHref(it, base, basePath) }
             .filter { it.isNotEmpty() && it != self }
             .distinct()
+            .toList()
+    }
+
+    /**
+     * Turns a decoded href into a path relative to the base URL, or null
+     * when it lies outside the base (sibling folder, server root). Accepts
+     * both full-URL hrefs (some servers echo the absolute URL) and
+     * path-only hrefs (`/remote.php/dav/...`) — Nextcloud, Apache and
+     * Apple return the latter, and matching them against the absolute
+     * base URL used to make every listing come back empty.
+     */
+    private fun relativeFromHref(decoded: String, base: String, basePath: String): String? {
+        val stripped = when {
+            decoded.startsWith(base) -> decoded.removePrefix(base)
+            basePath.isNotEmpty() && decoded.startsWith("/$basePath/") ->
+                decoded.removePrefix("/$basePath/")
+            else -> return null
+        }
+        return stripped.trim('/')
     }
 
     /** Create directory (and parents) for [path]. No-op when it already exists. */
